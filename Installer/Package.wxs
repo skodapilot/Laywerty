@@ -11,13 +11,20 @@
            Compressed="yes">
     <MajorUpgrade Schedule="afterInstallInitialize"
                   DowngradeErrorMessage="Уже установлена более новая версия Laywerty." />
+    <Upgrade Id="E65E94ED-BC8F-41D8-BB26-0F3A810E95E5">
+      <UpgradeVersion Minimum="$(ProductVersion)" IncludeMinimum="yes"
+                      Maximum="$(ProductVersion)" IncludeMaximum="yes"
+                      OnlyDetect="yes" Property="LAYWERTY_SAME_VERSION" />
+    </Upgrade>
+    <Launch Condition="Installed OR NOT LAYWERTY_SAME_VERSION"
+            Message="Эта версия Laywerty уже установлена. Для смены архитектуры сначала удалите установленную версию." />
     <Property Id="WINDOWSBUILDNUMBER" Secure="yes">
       <RegistrySearch Id="WindowsBuildNumberSearch" Root="HKLM"
                       Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
-                      Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
+                      Name="CurrentBuildNumber" Type="raw" />
     </Property>
-    <Launch Condition="Installed OR WINDOWSBUILDNUMBER &gt;= 26100"
-            Message="Требуется Windows 11 версии 24H2 или новее." />
+    <Launch Condition="Installed OR WINDOWSBUILDNUMBER &gt;= $(MinimumWindowsBuild)"
+            Message="Требуется $(MinimumWindowsName) или новее." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Icon Id="ApplicationIcon" SourceFile="$(ProductIcon)" />
     <Property Id="ARPPRODUCTICON" Value="ApplicationIcon" />
@@ -38,7 +45,7 @@
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
-      <Component Id="StartMenuShortcut" Guid="B0632220-A3B6-40F7-8C2D-2298E2F1D965">
+      <Component Id="StartMenuShortcut" Guid="$(ShortcutComponentGuid)">
         <Shortcut Id="StartMenuShortcut" Name="Laywerty"
                   Target="[INSTALLFOLDER]Laywerty.exe" WorkingDirectory="INSTALLFOLDER"
                   Icon="ApplicationIcon" />
@@ -47,7 +54,7 @@
       </Component>
     </StandardDirectory>
     <DirectoryRef Id="INSTALLFOLDER">
-      <Component Id="InstallationRegistration" Guid="36B40C4E-4120-4CEF-BD5F-14537B49764B">
+      <Component Id="InstallationRegistration" Guid="$(RegistrationComponentGuid)">
         <RegistryValue Root="HKCU" Key="Software\Laywerty\Installer" Name="InstallPath"
                        Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
         <RegistryValue Root="HKCU" Key="Software\Laywerty\Installer" Name="Version"

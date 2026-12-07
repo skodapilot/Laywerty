@@ -119,7 +119,7 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
         bool allowed;
         if (className.ToString() == "Edit")
         {
-            nint style = GetWindowLongPtrW(context.FocusWindow, GwlStyle);
+            int style = ReadWindowStyle(context.FocusWindow);
             allowed = style != 0 && (style & (EditPassword | EditReadOnly)) == 0;
         }
         else
@@ -222,7 +222,7 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
         if (GetClassNameW(focusWindow, className, className.Capacity) > 0 &&
             className.ToString() == "Edit")
         {
-            nint style = GetWindowLongPtrW(focusWindow, GwlStyle);
+            int style = ReadWindowStyle(focusWindow);
             if (style != 0)
                 return (style & EditPassword) != 0;
         }
@@ -276,7 +276,7 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
         return false;
     }
 
-    // Синтез INPUT — размером 40 байт на x64 через явную структуру объединения.
+    // INPUT занимает 40 байт в 64-битном процессе и 28 байт в 32-битном.
     private static INPUT KeyDown(ushort virtualKey) => new()
     {
         type = InputKeyboard,
@@ -402,8 +402,10 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
     private static extern nint SendMessageTimeoutW(nint hWnd, uint msg, nuint wParam, nint lParam,
         uint flags, uint timeout, out nuint result);
 
+    internal static int ReadWindowStyle(nint window) => GetWindowLongW(window, GwlStyle);
+
     [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
-    private static extern nint GetWindowLongPtrW(nint hWnd, int nIndex);
+    private static extern int GetWindowLongW(nint hWnd, int nIndex);
 
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern nint GetKeyboardLayout(uint threadId);

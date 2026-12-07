@@ -8,6 +8,9 @@ namespace Laywerty.Windows.Updates;
 internal static class MsiPackageIdentity
 {
     internal static void Verify(string path, string version)
+        => Verify(path, version, WindowsReleaseTarget.X64);
+
+    internal static void Verify(string path, string version, WindowsReleaseTarget target)
     {
         Check(MsiOpenDatabase(path, IntPtr.Zero, out uint database));
         try
@@ -26,8 +29,8 @@ internal static class MsiPackageIdentity
                 var template = new StringBuilder(256);
                 uint length = (uint)template.Capacity;
                 Check(MsiSummaryInfoGetProperty(summary, 7, out uint type, out _, out _, template, ref length));
-                if (type != 30 || !template.ToString().StartsWith("x64;", StringComparison.Ordinal))
-                    throw new InvalidDataException("MSI does not target Windows x64.");
+                if (type != 30 || !template.ToString().StartsWith(target.MsiTemplate, StringComparison.Ordinal))
+                    throw new InvalidDataException("MSI does not target the release architecture.");
                 length = 0;
                 Check(MsiSummaryInfoGetProperty(summary, 15, out type, out int wordCount, out _, null, ref length));
                 if (type != 3 || (wordCount & 8) == 0)

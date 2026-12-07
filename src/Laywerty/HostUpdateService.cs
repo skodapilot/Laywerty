@@ -24,6 +24,7 @@ internal sealed class HostUpdateService : IDisposable
     private MsiUpdateHandoff? msiHandoff;
     private Func<InstalledRelease?>? readMsiInstallation;
     private Version? msiWindowsVersion;
+    private string? msiPlatform;
     private StagedUpdate? pendingMsi;
     private VerifiedUpdateManifest? offer;
     private bool disposed;
@@ -82,9 +83,10 @@ internal sealed class HostUpdateService : IDisposable
                 return updates;
             updates.readMsiInstallation = readInstalled;
             updates.msiWindowsVersion = msiFixture?.WindowsVersion ?? Environment.OSVersion.Version;
+            updates.msiPlatform = trust.Verifier.ReleaseTarget.Platform;
             updates.Current = updates.Running = installed;
             if (transport is null)
-                transport = updates.network = new HttpsUpdateTransport(trust.Verifier.FeedUri);
+                transport = updates.network = new HttpsUpdateTransport(trust.Verifier.FeedUri, trust.Verifier.ReleaseTarget);
             updates.service = new UpdateService(trust.Verifier, new UpdateStager(trust.StagingDirectory), transport, updates.clock);
             updates.msiHandoff = new MsiUpdateHandoff(trust.Verifier, updates.clock,
                 readInstalled, msiFixture?.Launch ?? (start =>
@@ -206,7 +208,7 @@ internal sealed class HostUpdateService : IDisposable
         {
             InstalledRelease? installed = readMsiInstallation!();
             return (installed, new UpdateInstallationState(installed?.Build, installed?.Build,
-                "windows-x64", msiWindowsVersion));
+                 msiPlatform, msiWindowsVersion));
         }, token);
     }
 

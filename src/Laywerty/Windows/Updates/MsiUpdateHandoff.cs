@@ -13,14 +13,17 @@ internal sealed class MsiUpdateHandoff(UpdateManifestVerifier verifier, TimeProv
         var verified = verifier.Verify(stage.Release.GetSignedEnvelope());
         if (verified.Manifest.SchemaVersion != 2 || readInstalled() != expected ||
             UpdatePolicy.Evaluate(verified, new(expected.Build, expected.Build,
-                "windows-x64", windowsVersion ?? Environment.OSVersion.Version), clock.GetUtcNow()) != UpdateCheckOutcome.Available)
+                 verifier.ReleaseTarget.Platform, windowsVersion ?? Environment.OSVersion.Version), clock.GetUtcNow()) != UpdateCheckOutcome.Available)
             return false;
         string path = HostPath.InspectFile(stage.PackagePath).FullPath;
         if (!string.Equals(Path.GetExtension(path), ".msi", StringComparison.OrdinalIgnoreCase))
             return false;
         using var payload = HostPath.OpenProtectedFile(path);
         await UpdateStager.VerifyPackageAsync(verified, payload, token).ConfigureAwait(false);
-        (verifyPackage ?? MsiPackageIdentity.Verify)(path, verified.Manifest.Version);
+        if (verifyPackage is null)
+            MsiPackageIdentity.Verify(path, verified.Manifest.Version, verifier.ReleaseTarget);
+        else
+            verifyPackage(path, verified.Manifest.Version);
         token.ThrowIfCancellationRequested();
         if (readInstalled() != expected || clock.GetUtcNow() >= verified.Manifest.ValidUntil)
             return false;

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Laywerty.Core.Settings;
@@ -10,8 +11,8 @@ namespace Laywerty.Host.Tests;
 
 public sealed class MsiHostUpdateTests : IDisposable
 {
-    private static readonly Uri Feed = new("https://release.example.test/skodapilot/Laywerty/releases/latest/download/Laywerty-update.json");
-    private static readonly Uri PackageUri = new(Feed, "/skodapilot/Laywerty/releases/download/v0.12.1/Laywerty-0.12.1.msi");
+    private static readonly Uri Feed = new("https://release.example.test/skodapilot/Laywerty/releases/latest/download/Laywerty-update-x64.json");
+    private static readonly Uri PackageUri = new(Feed, "/skodapilot/Laywerty/releases/download/v0.12.1/Laywerty-0.12.1-x64.msi");
     private static readonly byte[] Package = [1, 2, 3, 4, 5];
     private readonly string root = Path.Combine(Path.GetTempPath(), "Laywerty-msi-tests", Guid.NewGuid().ToString("N"));
     private readonly ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -47,12 +48,16 @@ public sealed class MsiHostUpdateTests : IDisposable
         Assert.Empty(transport.Requests);
     }
 
-    [Fact]
-    public async Task ManualOfferIsPreparedOnlyAfterSaveAndLaunchedOnceAtShutdown()
+    [Theory]
+    [InlineData(Architecture.X64, "x64")]
+    [InlineData(Architecture.Arm64, "arm64")]
+    [InlineData(Architecture.X86, "x86")]
+    public async Task ManualOfferIsPreparedOnlyAfterSaveAndLaunchedOnceAtShutdown(Architecture architecture, string suffix)
     {
+        var target = WindowsReleaseTarget.ForArchitecture(architecture)!;
         var (options, owner) = await OwnerAsync();
-        var transport = Transport();
-        using var updates = Create(options, owner, transport);
+        var transport = Transport(target);
+        using var updates = Create(options, owner, transport, target: target);
         Assert.True(await updates.CheckAsync());
         Assert.Equal(clock.Now, Store.Load().UpdatesLastCheckAt);
         Assert.True(await updates.InstallAsync());
@@ -61,7 +66,10 @@ public sealed class MsiHostUpdateTests : IDisposable
         Assert.Null(launched);
         Assert.False(await updates.CheckAsync());
         Assert.False(await updates.InstallAsync());
-        Assert.Equal(new[] { Feed, PackageUri }, transport.Requests);
+        Assert.Equal(new[] {
+            new Uri(Feed, $"/skodapilot/Laywerty/releases/latest/download/Laywerty-update-{suffix}.json"),
+            new Uri(Feed, $"/skodapilot/Laywerty/releases/download/v0.12.1/Laywerty-0.12.1-{suffix}.msi")
+        }, transport.Requests);
         Assert.Single(Directory.GetFiles(Stage, "*.msi"));
         Assert.True(await updates.StartPreparedMsiAsync());
         var start = Assert.IsType<ProcessStartInfo>(launched);
@@ -247,27 +255,31 @@ public sealed class MsiHostUpdateTests : IDisposable
     }
 
     private HostUpdateService Create(HostOptions options, SettingsOwner owner, FixtureTransport transport,
-        Func<UpdateEligibility?>? eligibility = null, Func<ValueTask<bool>>? persist = null)
+        Func<UpdateEligibility?>? eligibility = null, Func<ValueTask<bool>>? persist = null, WindowsReleaseTarget? target = null)
     {
-        var verifier = new UpdateManifestVerifier("Laywerty", "stable", Feed,
-            [new Uri(Feed.GetLeftPart(UriPartial.Authority))], "fixture", key.ExportSubjectPublicKeyInfo());
+        target ??= WindowsReleaseTarget.X64;
+        var feed = new Uri(Feed, $"/skodapilot/Laywerty/releases/latest/download/{target.ManifestName}");
+        var verifier = new UpdateManifestVerifier("Laywerty", "stable", feed,
+            [new Uri(Feed.GetLeftPart(UriPartial.Authority))], "fixture", key.ExportSubjectPublicKeyInfo(), target);
         var fixture = new HostMsiFixture(new(verifier, Stage), () => current,
             start => { launched = start; return true; }, (_, version) => Assert.Equal("0.12.1", version),
-            new Version(10, 0, 26100));
+            target.MinimumWindowsVersion);
         return HostUpdateService.Create(options, owner, first.ExecutablePath,
             eligibility ?? (() => new UpdateEligibility(TimeSpan.FromMinutes(3), false, false, false)),
             persist ?? (() => SaveAsync(owner)), transport, clock, fixture);
     }
 
-    private FixtureTransport Transport()
+    private FixtureTransport Transport(WindowsReleaseTarget? target = null)
     {
+        target ??= WindowsReleaseTarget.X64;
+        var packageUri = new Uri(Feed, $"/skodapilot/Laywerty/releases/download/v0.12.1/Laywerty-0.12.1{target.PackageSuffix}.msi");
         byte[] payload = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            schemaVersion = 2, product = "Laywerty", platform = "windows-x64", channel = "stable",
-            packageFormat = "msi", build = 786433, version = "0.12.1", minimumWindowsVersion = "10.0.26100",
+            schemaVersion = 2, product = "Laywerty", platform = target.Platform, channel = "stable",
+            packageFormat = "msi", build = 786433, version = "0.12.1", minimumWindowsVersion = target.MinimumWindowsVersion.ToString(),
             publishedAt = clock.Now.AddMinutes(-1).ToString("yyyy-MM-ddTHH:mm:ssZ"),
             validUntil = clock.Now.AddDays(1).ToString("yyyy-MM-ddTHH:mm:ssZ"),
-            packageUri = PackageUri.AbsoluteUri, size = Package.Length,
+            packageUri = packageUri.AbsoluteUri, size = Package.Length,
             sha256 = Convert.ToHexString(SHA256.HashData(Package))
         });
         return new(JsonSerializer.SerializeToUtf8Bytes(new
@@ -275,7 +287,7 @@ public sealed class MsiHostUpdateTests : IDisposable
             keyId = "fixture", manifestBase64 = Convert.ToBase64String(payload),
             signature = Convert.ToBase64String(key.SignData(payload, HashAlgorithmName.SHA256,
                 DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
-        }));
+        }), new Uri(Feed, $"/skodapilot/Laywerty/releases/latest/download/{target.ManifestName}"));
     }
 
     private static async ValueTask<bool> SaveAsync(SettingsOwner owner)
@@ -296,7 +308,7 @@ public sealed class MsiHostUpdateTests : IDisposable
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private sealed class FixtureTransport(byte[] envelope) : IUpdateTransport
+    private sealed class FixtureTransport(byte[] envelope, Uri? feed = null) : IUpdateTransport
     {
         public List<Uri> Requests { get; } = [];
         public Func<Stream>? FeedStream { get; set; }
@@ -305,7 +317,7 @@ public sealed class MsiHostUpdateTests : IDisposable
         public ValueTask<UpdateTransportResponse> OpenAsync(Uri uri, CancellationToken cancellationToken)
         {
             Requests.Add(uri);
-            return ValueTask.FromResult(new UpdateTransportResponse(uri, uri == Feed
+            return ValueTask.FromResult(new UpdateTransportResponse(uri, uri == (feed ?? Feed)
                 ? FeedStream?.Invoke() ?? new MemoryStream(envelope)
                 : PackageStream?.Invoke() ?? new MemoryStream(Package)));
         }

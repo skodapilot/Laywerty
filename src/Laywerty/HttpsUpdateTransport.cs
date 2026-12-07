@@ -12,11 +12,11 @@ internal sealed class HttpsUpdateTransport : IUpdateTransport, IDisposable
 {
     private readonly Uri feed;
     private readonly HttpClient client;
+    private readonly WindowsReleaseTarget releaseTarget;
     private const string ReleasePath = "/skodapilot/Laywerty/releases/download/";
-    private const string ManifestName = "Laywerty-update.json";
     private const string VersionPattern = @"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)";
 
-    public HttpsUpdateTransport(Uri feed) : this(feed, new SocketsHttpHandler
+    public HttpsUpdateTransport(Uri feed, WindowsReleaseTarget? target = null) : this(feed, new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
         UseCookies = false,
@@ -25,11 +25,12 @@ internal sealed class HttpsUpdateTransport : IUpdateTransport, IDisposable
         ConnectTimeout = TimeSpan.FromSeconds(15),
         MaxResponseHeadersLength = 16,
         MaxResponseDrainSize = 0
-    }) { }
+    }, target) { }
 
-    internal HttpsUpdateTransport(Uri feed, HttpMessageHandler handler)
+    internal HttpsUpdateTransport(Uri feed, HttpMessageHandler handler, WindowsReleaseTarget? target = null)
     {
         this.feed = feed;
+        releaseTarget = target ?? WindowsReleaseTarget.X64;
         client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
     }
 
@@ -43,7 +44,8 @@ internal sealed class HttpsUpdateTransport : IUpdateTransport, IDisposable
         bool manifest = uri.AbsoluteUri == feed.AbsoluteUri;
         if (!manifest && feed.IdnHost == "github.com" &&
             (uri.Query.Length != 0 || !Regex.IsMatch(uri.AbsolutePath,
-                "^" + ReleasePath + "v(?<version>" + VersionPattern + @")/Laywerty-\k<version>\.msi$",
+                 "^" + ReleasePath + "v(?<version>" + VersionPattern + @")/Laywerty-\k<version>" +
+                 Regex.Escape(releaseTarget.PackageSuffix) + @"\.msi$",
                 RegexOptions.CultureInvariant)))
             throw new InvalidDataException("Update request is outside the release repository.");
         Uri current = uri;
@@ -100,7 +102,7 @@ internal sealed class HttpsUpdateTransport : IUpdateTransport, IDisposable
         status is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther or
             HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
 
-    private static bool IsAllowedRedirect(Uri current, Uri next, bool manifest)
+    private bool IsAllowedRedirect(Uri current, Uri next, bool manifest)
     {
         if (current.IdnHost != "github.com" ||
             next.Scheme != Uri.UriSchemeHttps || !next.IsDefaultPort || next.UserInfo.Length != 0 ||
@@ -113,7 +115,7 @@ internal sealed class HttpsUpdateTransport : IUpdateTransport, IDisposable
 
         return manifest && next.IdnHost == "github.com" && next.Query.Length == 0 &&
             Regex.IsMatch(next.AbsolutePath,
-                "^" + ReleasePath + "v" + VersionPattern + "/" + Regex.Escape(ManifestName) + "$",
+                 "^" + ReleasePath + "v" + VersionPattern + "/" + Regex.Escape(releaseTarget.ManifestName) + "$",
                 RegexOptions.CultureInvariant);
     }
 

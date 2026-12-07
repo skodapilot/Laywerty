@@ -10,6 +10,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ReleaseTarget.ps1')
 if (-not $Origin.IsAbsoluteUri -or $Origin.Scheme -cne 'https' -or $Origin.AbsolutePath -ne '/' -or
     $Origin.Query -or $Origin.Fragment -or $Origin.UserInfo -or
     $KeyId.Length -gt 128 -or [string]::IsNullOrWhiteSpace($KeyId)) {
@@ -18,10 +19,11 @@ if (-not $Origin.IsAbsoluteUri -or $Origin.Scheme -cne 'https' -or $Origin.Absol
 $file = Get-Item -LiteralPath $Package
 if ($file -isnot [IO.FileInfo] -or $file.Length -le 0 -or $file.Length -gt 536870912 -or
     ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-    $file.Name -cnotmatch '^Laywerty-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.msi$') {
+    $file.Name -cnotmatch '^Laywerty-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-(x64|arm64|x86)\.msi$') {
     throw 'Expected a bounded, versioned Laywerty MSI.'
 }
 $versionText = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
+$target = Get-ReleaseTarget $Matches[4]
 $version = [version]$versionText
 if ($version.Major -gt 255 -or $version.Minor -gt 255 -or $version.Build -gt 65535) {
     throw 'Invalid Windows Installer version.'
@@ -40,8 +42,8 @@ try {
         try {
             $template = $summary.GetType().InvokeMember('Property', $property, $null, $summary, @(7))
             $wordCount = [int]$summary.GetType().InvokeMember('Property', $property, $null, $summary, @(15))
-            if ($template -notmatch '^x64;' -or ($wordCount -band 8) -eq 0) {
-                throw 'MSI must declare x64 and unelevated installation.'
+            if (!$template.StartsWith($target.MsiTemplate, [StringComparison]::Ordinal) -or ($wordCount -band 8) -eq 0) {
+                throw 'MSI must declare its release architecture and unelevated installation.'
             }
         } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($summary) }
         $view = $db.GetType().InvokeMember('OpenView', $method, $null, $db, @('SELECT `Property`, `Value` FROM `Property`'))
@@ -60,6 +62,7 @@ try {
         }
         if ($fields.ProductName -cne 'Laywerty' -or $fields.ProductVersion -cne $versionText -or
             $fields.UpgradeCode -ne '{E65E94ED-BC8F-41D8-BB26-0F3A810E95E5}' -or
+            [Guid]$fields.ProductCode -ne (Get-ReleaseProductCode $versionText $target) -or
             $fields.ALLUSERS) {
             throw 'MSI identity does not match the Laywerty release.'
         }
@@ -71,15 +74,15 @@ try {
     $payload = [Text.Encoding]::UTF8.GetBytes(([ordered]@{
         schemaVersion = 2
         product = 'Laywerty'
-        platform = 'windows-x64'
+        platform = "windows-$($target.Architecture)"
         channel = 'stable'
         packageFormat = 'msi'
         build = $build
         version = $versionText
-        minimumWindowsVersion = '10.0.26100'
+        minimumWindowsVersion = $target.MinimumWindowsVersion
         publishedAt = $now.ToString("yyyy-MM-ddTHH:mm:ss'Z'")
         validUntil = $now.AddDays($ValidityDays).ToString("yyyy-MM-ddTHH:mm:ss'Z'")
-        packageUri = [uri]::new($Origin, "/skodapilot/Laywerty/releases/download/v$versionText/Laywerty-$versionText.msi").AbsoluteUri
+        packageUri = [uri]::new($Origin, "/skodapilot/Laywerty/releases/download/v$versionText/$($file.Name)").AbsoluteUri
         size = $stream.Length
         sha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream))
     } | ConvertTo-Json -Compress))

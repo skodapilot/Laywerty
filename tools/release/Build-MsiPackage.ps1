@@ -5,10 +5,13 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [Parameter(Mandatory)][string]$DictionaryDirectory,
     [string]$ReleaseKeyId,
-    [string]$ReleasePublicKeyPath
+    [string]$ReleasePublicKeyPath,
+    [ValidateSet('x64', 'arm64', 'x86')][string]$Architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ReleaseTarget.ps1')
+$target = Get-ReleaseTarget $Architecture
 $releaseVersion = [version]$Version
 if ($releaseVersion.Major -gt 255 -or $releaseVersion.Minor -gt 255 -or $releaseVersion.Build -gt 65535) {
     throw 'Version exceeds Windows Installer limits (255.255.65535).'
@@ -35,7 +38,8 @@ if ($ReleasePublicKeyPath) {
 # Публикация генерирует оба пакета из исходных словарей и проверяет полный инвентарь.
 $publishResult = & (Join-Path $PSScriptRoot 'Publish-Windows.ps1') `
     -Version $Version -OutputDirectory $OutputDirectory `
-    -DictionaryDirectory $DictionaryDirectory -ReleaseKeyId $ReleaseKeyId -ReleasePublicKey $publicKey
+    -DictionaryDirectory $DictionaryDirectory -ReleaseKeyId $ReleaseKeyId -ReleasePublicKey $publicKey `
+    -Architecture $target.Architecture
 $inventory = @($publishResult | Where-Object { $_ -isnot [string] })[-1]
 $publish = $inventory.PublishDirectory
 if (-not $publish) { throw 'Publish inventory was not returned.' }
@@ -49,6 +53,9 @@ $namespace = 'http://wixtoolset.org/schemas/v4/wxs'
 function Get-PathId([string]$relative) {
     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
         [Text.Encoding]::UTF8.GetBytes($relative.ToLowerInvariant()))).Substring(0, 32)
+}
+function Get-ComponentGuid([string]$name) {
+    [Guid]::ParseExact((Get-PathId "Laywerty/component/$($target.Architecture)/$name"), 'N').ToString()
 }
 $fragmentPath = Join-Path $output 'Payload.generated.wxs'
 $settings = [Xml.XmlWriterSettings]::new()
@@ -90,7 +97,7 @@ try {
         $directoryId = if ($relative) { 'Dir' + (Get-PathId $relative) } else { 'INSTALLFOLDER' }
         $writer.WriteStartElement('Component', $namespace)
         $writer.WriteAttributeString('Id', 'Component' + $id)
-        $writer.WriteAttributeString('Guid', [Guid]::ParseExact((Get-PathId "Laywerty/component/$name"), 'N').ToString())
+        $writer.WriteAttributeString('Guid', (Get-ComponentGuid $name))
         $writer.WriteAttributeString('Directory', $directoryId)
         $writer.WriteStartElement('File', $namespace)
         $writer.WriteAttributeString('Id', 'File' + $id)
@@ -166,7 +173,10 @@ $previousOutputEncoding = [Console]::OutputEncoding
 try {
     [Console]::OutputEncoding = [Text.Encoding]::UTF8
     dotnet build (Join-Path $repository 'Installer/Laywerty.wixproj') -c Release `
-        "-p:ProductVersion=$Version" "-p:ProductCode=$([Guid]::ParseExact((Get-PathId "Laywerty/product/$Version"), 'N').ToString())" `
+        "-p:ProductVersion=$Version" "-p:ProductCode=$(Get-ReleaseProductCode $Version $target)" `
+        "-p:InstallerPlatform=$($target.Architecture)" "-p:MinimumWindowsBuild=$(([version]$target.MinimumWindowsVersion).Build)" `
+        "-p:ShortcutComponentGuid=$(Get-ComponentGuid '@StartMenuShortcut')" `
+        "-p:RegistrationComponentGuid=$(Get-ComponentGuid '@InstallationRegistration')" `
         "-p:PayloadFragment=$fragmentPath" `
         "-p:LicenseRtf=$licenseRtf" `
         "-p:ProductExeFileId=File$(Get-PathId 'Laywerty.exe')" `
@@ -200,9 +210,9 @@ try {
     [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($installer)
 }
 $checked = & (Join-Path $PSScriptRoot 'Test-MsiInventory.ps1') -MsiPath $msi -Version $Version `
-    -PublishDirectory $publish -ExpectedFiles $names
+    -PublishDirectory $publish -ExpectedFiles $names -Architecture $target.Architecture
 $checked | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $output 'msi-inventory.json') -Encoding utf8
-$package = Join-Path $output "Laywerty-$Version.msi"
+$package = Join-Path $output "Laywerty-$Version$($target.Suffix).msi"
 Move-Item -LiteralPath $msi -Destination $package
 [pscustomobject]@{
     Package = $package

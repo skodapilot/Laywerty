@@ -2,9 +2,13 @@
   <PropertyGroup>
     <AcceptEula>wix7</AcceptEula>
     <OutputName>Laywerty</OutputName>
-    <InstallerPlatform>x64</InstallerPlatform>
+    <InstallerPlatform Condition="'$(InstallerPlatform)' == ''">x64</InstallerPlatform>
+    <MinimumWindowsBuild Condition="'$(MinimumWindowsBuild)' == '' And '$(InstallerPlatform)' == 'arm64'">22621</MinimumWindowsBuild>
+    <MinimumWindowsBuild Condition="'$(MinimumWindowsBuild)' == ''">19044</MinimumWindowsBuild>
+    <MinimumWindowsName Condition="'$(InstallerPlatform)' == 'arm64'">Windows 11 версии 22H2</MinimumWindowsName>
+    <MinimumWindowsName Condition="'$(InstallerPlatform)' == 'x64' Or '$(InstallerPlatform)' == 'x86'">Windows 10 версии 21H2</MinimumWindowsName>
     <Cultures>ru-RU</Cultures>
-    <DefineConstants>ProductVersion=$(ProductVersion);ProductCode=$(ProductCode);ProductIcon=$(MSBuildThisFileDirectory)..\src\Laywerty\Assets\LayWerty.ico;LicenseRtf=$(LicenseRtf);ProductExeFileId=$(ProductExeFileId);DialogImage=$(DialogImage);DialogPanelImage=$(DialogPanelImage);BannerImage=$(BannerImage)</DefineConstants>
+    <DefineConstants>ProductVersion=$(ProductVersion);ProductCode=$(ProductCode);ProductIcon=$(MSBuildThisFileDirectory)..\src\Laywerty\Assets\LayWerty.ico;LicenseRtf=$(LicenseRtf);ProductExeFileId=$(ProductExeFileId);DialogImage=$(DialogImage);DialogPanelImage=$(DialogPanelImage);BannerImage=$(BannerImage);MinimumWindowsBuild=$(MinimumWindowsBuild);MinimumWindowsName=$(MinimumWindowsName);ShortcutComponentGuid=$(ShortcutComponentGuid);RegistrationComponentGuid=$(RegistrationComponentGuid)</DefineConstants>
     <SuppressValidation>false</SuppressValidation>
     <!-- MSI допускает только установку для текущего пользователя; ICE91 предупреждает о per-machine сценарии. -->
     <SuppressIces>ICE91</SuppressIces>

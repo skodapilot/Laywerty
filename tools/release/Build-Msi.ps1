@@ -7,10 +7,13 @@ param(
     [string]$ReleaseKeyId,
     [string]$ReleasePublicKeyPath,
     [string]$ReleasePrivateKeyPath,
-    [switch]$Unsigned
+    [switch]$Unsigned,
+    [ValidateSet('x64', 'arm64', 'x86')][string]$Architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ReleaseTarget.ps1')
+$target = Get-ReleaseTarget $Architecture
 $repository = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $installer = Join-Path $repository 'Installer'
 $builder = Join-Path $PSScriptRoot 'Build-MsiPackage.ps1'
@@ -52,7 +55,7 @@ if ($Unsigned) {
 function Invoke-ReleaseBuild([string]$version, [string]$output) {
     $result = @(& $builder -Version $version -OutputDirectory $output `
         -DictionaryDirectory $DictionaryDirectory -ReleaseKeyId $ReleaseKeyId `
-        -ReleasePublicKeyPath $ReleasePublicKeyPath | ForEach-Object {
+        -ReleasePublicKeyPath $ReleasePublicKeyPath -Architecture $target.Architecture | ForEach-Object {
             if ($_ -is [string]) { Write-Host $_ } else { $_ }
         })[-1]
     if (-not $result.Package -or -not (Test-Path -LiteralPath $result.Package -PathType Leaf)) {
@@ -60,7 +63,7 @@ function Invoke-ReleaseBuild([string]$version, [string]$output) {
     }
     $result | Add-Member -NotePropertyName Manifest -NotePropertyValue $null
     if (!$Unsigned) {
-        $manifestPath = Join-Path $output "Laywerty-$version.json"
+        $manifestPath = Join-Path $output "Laywerty-$version$($target.Suffix).json"
         $manifestFile = & $signer -Package $result.Package -PrivateKeyPem $ReleasePrivateKeyPath `
             -KeyId $ReleaseKeyId -Origin 'https://github.com/' -OutputPath $manifestPath
 
@@ -73,6 +76,8 @@ function Invoke-ReleaseBuild([string]$version, [string]$output) {
             $read = 0
             $key.ImportSubjectPublicKeyInfo($publicKeyBytes, [ref]$read)
             if ($envelope.keyId -cne $ReleaseKeyId -or $manifest.version -cne $version -or
+                $manifest.platform -cne "windows-$($target.Architecture)" -or
+                $manifest.minimumWindowsVersion -cne $target.MinimumWindowsVersion -or
                 $manifest.sha256 -cne $result.Sha256 -or $manifest.size -ne $result.Size -or
                 !$key.VerifyData($payload, [Convert]::FromBase64String($envelope.signature),
                     [Security.Cryptography.HashAlgorithmName]::SHA256,
@@ -143,7 +148,7 @@ try {
     try {
         if ($localOutput) {
             $package = Join-Path $packages (Split-Path -Leaf $result.Package)
-            $inventory = Join-Path $packages 'msi-inventory.json'
+            $inventory = Join-Path $packages "msi-inventory$($target.Suffix).json"
             $previousInventory = Join-Path $work 'previous-inventory.json'
             if (Test-Path -LiteralPath $inventory -PathType Leaf) {
                 Copy-Item -LiteralPath $inventory -Destination $previousInventory
@@ -187,7 +192,7 @@ try {
     if ($localOutput) {
         foreach ($old in Get-ChildItem -LiteralPath $packages -File -Filter 'Laywerty-*') {
             if ($old.FullName -notin @($result.Package, $result.Manifest) -and
-                $old.Name -match '^Laywerty-\d+\.\d+\.\d+\.(msi|json)$') {
+                $old.Name -match ('^Laywerty-\d+\.\d+\.\d+' + [regex]::Escape($target.Suffix) + '\.(msi|json)$')) {
                 Remove-Item -LiteralPath $old.FullName -Force
             }
         }

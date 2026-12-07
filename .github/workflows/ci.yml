@@ -11,7 +11,17 @@ permissions:
 
 jobs:
   test:
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: x64
+            runner: windows-2025
+          - architecture: arm64
+            runner: windows-11-arm
+          - architecture: x86
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -19,22 +29,23 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+          architecture: ${{ matrix.architecture }}
       - name: Build and test
-        run: dotnet test Laywerty.slnx -c Release
+        run: dotnet test Laywerty.slnx -c Release --arch ${{ matrix.architecture }}
 
       - name: Build MSI with repository dictionaries
         shell: pwsh
         run: |
           $output = Join-Path $env:RUNNER_TEMP 'test-msi'
           $version = (Get-Content Installer/Version.txt -Raw).Trim()
-          & ./tools/release/Build-Msi.ps1 -Version $version -OutputDirectory $output -Unsigned
-          if (!(Test-Path (Join-Path $output "Laywerty-$version.msi"))) { throw 'MSI was not produced.' }
+          & ./tools/release/Build-Msi.ps1 -Version $version -OutputDirectory $output -Unsigned -Architecture '${{ matrix.architecture }}'
+          if (!(Test-Path (Join-Path $output "Laywerty-$version-${{ matrix.architecture }}.msi"))) { throw 'MSI was not produced.' }
 
       - name: Upload test MSI
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Laywerty-test-${{ github.run_id }}
+          name: Laywerty-test-${{ github.run_id }}-${{ matrix.architecture }}
           path: ${{ runner.temp }}/test-msi/Laywerty-*.msi
           if-no-files-found: error
           retention-days: 7

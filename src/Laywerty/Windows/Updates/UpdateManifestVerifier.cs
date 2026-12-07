@@ -14,7 +14,6 @@ public sealed class UpdateManifestVerifier
     public const int MaximumEnvelopeBytes = 65_536;
     public const int MaximumPayloadBytes = 32_768;
     public const long MaximumPackageBytes = 512L * 1024 * 1024;
-    public const string TargetPlatform = "windows-x64";
 
     private readonly string product;
     private readonly string channel;
@@ -25,6 +24,12 @@ public sealed class UpdateManifestVerifier
 
     public UpdateManifestVerifier(string product, string channel, Uri feedUri,
         IEnumerable<Uri> allowedPackageOrigins, string keyId, ReadOnlySpan<byte> publicKey)
+        : this(product, channel, feedUri, allowedPackageOrigins, keyId, publicKey, WindowsReleaseTarget.X64)
+    {
+    }
+
+    internal UpdateManifestVerifier(string product, string channel, Uri feedUri,
+        IEnumerable<Uri> allowedPackageOrigins, string keyId, ReadOnlySpan<byte> publicKey, WindowsReleaseTarget releaseTarget)
     {
         if (string.IsNullOrWhiteSpace(product) || product.Length > 128)
             throw new ArgumentException("A bounded product identity is required.", nameof(product));
@@ -47,12 +52,14 @@ public sealed class UpdateManifestVerifier
         this.keyId = keyId;
         this.publicKey = publicKey.ToArray();
         FeedUri = feedUri;
+        ReleaseTarget = releaseTarget;
 
         using var key = ECDsa.Create();
         ImportTrustedKey(key);
     }
 
     public Uri FeedUri { get; }
+    internal WindowsReleaseTarget ReleaseTarget { get; }
 
     /// <summary>Аутентифицирует точные раскодированные байты полезной нагрузки перед анализом JSON.</summary>
     public VerifiedUpdateManifest Verify(ReadOnlySpan<byte> envelope)
@@ -96,7 +103,7 @@ public sealed class UpdateManifestVerifier
 
         if (ReadInteger(fields, "schemaVersion") != 2)
             throw new InvalidDataException("Unsupported update manifest schema.");
-        if (ReadString(fields, "product") != product || ReadString(fields, "platform") != TargetPlatform ||
+        if (ReadString(fields, "product") != product || ReadString(fields, "platform") != ReleaseTarget.Platform ||
             ReadString(fields, "channel") != channel)
         {
             throw new InvalidDataException("Update manifest identity does not match the trusted release channel.");
@@ -126,10 +133,10 @@ public sealed class UpdateManifestVerifier
         }
 
         if (ReadString(fields, "packageFormat") != "msi" || build != MsiReleaseVersion.BuildNumber(version) ||
-            rawUri != new Uri(FeedUri, $"/skodapilot/Laywerty/releases/download/v{version}/Laywerty-{version}.msi").AbsoluteUri)
+            rawUri != new Uri(FeedUri, $"/skodapilot/Laywerty/releases/download/v{version}/Laywerty-{version}{ReleaseTarget.PackageSuffix}.msi").AbsoluteUri)
             throw new InvalidDataException("MSI release version or package identity does not match.");
 
-        return new UpdateManifest(2, product, TargetPlatform, channel, build, version.ToString(),
+        return new UpdateManifest(2, product, ReleaseTarget.Platform, channel, build, version.ToString(),
             minimumVersion, published, expires, packageUri, size, hash.ToUpperInvariant());
     }
 

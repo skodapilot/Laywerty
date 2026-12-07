@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Laywerty.Windows.Updates;
@@ -10,15 +11,15 @@ namespace Laywerty.Windows.Tests.Updates;
 public sealed class UpdateTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
-    private static readonly Uri Feed = new("https://release.example.test/skodapilot/Laywerty/releases/latest/download/Laywerty-update.json");
-    private static readonly Uri Package = new(Feed, "/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0.msi");
+    private static readonly Uri Feed = new("https://release.example.test/skodapilot/Laywerty/releases/latest/download/Laywerty-update-x64.json");
+    private static readonly Uri Package = new(Feed, "/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0-x64.msi");
     private static readonly byte[] PackageBytes = "local fixture package"u8.ToArray();
     private readonly ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
     private readonly string root = Directory.CreateTempSubdirectory("qsw-update-tests-").FullName;
     private readonly string stages;
     private readonly string active;
     private readonly FixtureClock clock = new();
-    private readonly UpdateInstallationState installed = new(786431, 786431, "windows-x64", new Version(10, 0, 26100));
+    private readonly UpdateInstallationState installed = new(786431, 786431, "windows-x64", new Version(10, 0, 19044));
     private readonly UpdateCheckSchedule schedule = new(true, Now.AddSeconds(-30));
 
     public UpdateTests()
@@ -26,6 +27,24 @@ public sealed class UpdateTests : IDisposable
         stages = Directory.CreateDirectory(Path.Combine(root, "stages")).FullName;
         active = Path.Combine(root, "active.exe");
         File.WriteAllText(active, "current installation");
+    }
+
+    [Theory]
+    [InlineData(19043, Architecture.X64, false)]
+    [InlineData(19044, Architecture.X64, true)]
+    [InlineData(19045, Architecture.X64, true)]
+    [InlineData(26100, Architecture.X64, true)]
+    [InlineData(19044, Architecture.Arm64, false)]
+    [InlineData(22620, Architecture.Arm64, false)]
+    [InlineData(22621, Architecture.Arm64, true)]
+    [InlineData(26100, Architecture.Arm64, true)]
+    [InlineData(19043, Architecture.X86, false)]
+    [InlineData(19044, Architecture.X86, true)]
+    [InlineData(19045, Architecture.X86, true)]
+    public void MsiInstallationSupportsArchitectureSpecificWindowsFloor(int build,
+        Architecture architecture, bool expected)
+    {
+        Assert.Equal(expected, MsiInstallation.IsSupportedWindows(architecture, new Version(10, 0, build)));
     }
 
     [Fact]
@@ -61,7 +80,7 @@ public sealed class UpdateTests : IDisposable
         fields["schemaVersion"] = JsonSerializer.SerializeToElement(2);
         fields["packageFormat"] = JsonSerializer.SerializeToElement("msi");
         fields["build"] = JsonSerializer.SerializeToElement(786432);
-        fields["packageUri"] = JsonSerializer.SerializeToElement("https://release.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0.msi");
+        fields["packageUri"] = JsonSerializer.SerializeToElement("https://release.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0-x64.msi");
         var verifier = new UpdateManifestVerifier("Laywerty", "stable", Feed,
             [new Uri("https://release.example.test/")], "fixture", key.ExportSubjectPublicKeyInfo());
         byte[] Signed() => Sign(JsonSerializer.SerializeToUtf8Bytes(fields));
@@ -73,29 +92,45 @@ public sealed class UpdateTests : IDisposable
         fields["build"] = JsonSerializer.SerializeToElement(786433);
         Assert.Throws<InvalidDataException>(() => verifier.Verify(Signed()));
         fields["build"] = JsonSerializer.SerializeToElement(786432);
-        fields["packageUri"] = JsonSerializer.SerializeToElement("https://release.example.test/skodapilot/Laywerty/releases/download/v0.12.1/Laywerty-0.12.1.msi");
+        fields["packageUri"] = JsonSerializer.SerializeToElement("https://release.example.test/skodapilot/Laywerty/releases/download/v0.12.1/Laywerty-0.12.1-x64.msi");
         Assert.Throws<InvalidDataException>(() => verifier.Verify(Signed()));
-        fields["packageUri"] = JsonSerializer.SerializeToElement("https://release.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0.msi");
+        fields["packageUri"] = JsonSerializer.SerializeToElement("https://release.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0-x64.msi");
         fields["packageFormat"] = JsonSerializer.SerializeToElement("zip");
         Assert.Throws<InvalidDataException>(() => verifier.Verify(Signed()));
     }
 
-    [Fact]
-    public async Task MsiHandoffRevalidatesStagedBytesAndInstalledVersionBeforeStartingInstaller()
+    [Theory]
+    [InlineData(Architecture.X64, "x64", 19044)]
+    [InlineData(Architecture.Arm64, "arm64", 22621)]
+    [InlineData(Architecture.X86, "x86", 19044)]
+    public async Task MsiHandoffRevalidatesStagedBytesAndInstalledVersionBeforeStartingInstaller(
+        Architecture architecture, string suffix, int minimumBuild)
     {
+        var target = WindowsReleaseTarget.ForArchitecture(architecture)!;
+        var platform = $"windows-{suffix}";
+        var packageUri = new Uri(Feed, $"/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0-{suffix}.msi");
+        var windowsVersion = new Version(10, 0, minimumBuild);
         var fields = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(Payload())!;
         fields["schemaVersion"] = JsonSerializer.SerializeToElement(2);
         fields["packageFormat"] = JsonSerializer.SerializeToElement("msi");
         fields["build"] = JsonSerializer.SerializeToElement(786432);
-        fields["packageUri"] = JsonSerializer.SerializeToElement("https://release.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0.msi");
+        fields["platform"] = JsonSerializer.SerializeToElement(platform);
+        fields["minimumWindowsVersion"] = JsonSerializer.SerializeToElement(windowsVersion.ToString());
+        fields["packageUri"] = JsonSerializer.SerializeToElement(packageUri.AbsoluteUri);
         var verifier = new UpdateManifestVerifier("Laywerty", "stable", Feed,
-            [new Uri("https://release.example.test/")], "fixture", key.ExportSubjectPublicKeyInfo());
+            [new Uri("https://release.example.test/")], "fixture", key.ExportSubjectPublicKeyInfo(), target);
         var release = verifier.Verify(Sign(JsonSerializer.SerializeToUtf8Bytes(fields)));
+        Assert.Equal(platform, release.Manifest.Platform);
+        Assert.Equal(packageUri, release.Manifest.PackageUri);
+        var otherTarget = architecture == Architecture.X64 ? WindowsReleaseTarget.Arm64 : WindowsReleaseTarget.X64;
+        var otherVerifier = new UpdateManifestVerifier("Laywerty", "stable", Feed,
+            [new Uri("https://release.example.test/")], "fixture", key.ExportSubjectPublicKeyInfo(), otherTarget);
+        Assert.Throws<InvalidDataException>(() => otherVerifier.Verify(release.GetSignedEnvelope()));
         var current = new InstalledRelease(786431, "0.11.65535", active);
         InstalledRelease? actual = current;
         ProcessStartInfo? launched = null;
         var handoff = new MsiUpdateHandoff(verifier, clock, () => actual,
-            start => { launched = start; return true; }, new Version(10, 0, 26100),
+            start => { launched = start; return true; }, windowsVersion,
             verifyPackage: (_, _) => { });
         StagedUpdate stage = await new UpdateStager(stages).StageAsync(release, new MemoryStream(PackageBytes), default);
         Assert.EndsWith(".msi", stage.PackagePath);
@@ -109,7 +144,7 @@ public sealed class UpdateTests : IDisposable
         File.WriteAllBytes(stage.PackagePath, PackageBytes);
         // Даже корректно подписанный файл без таблиц MSI не допускается к запуску.
         var nativeHandoff = new MsiUpdateHandoff(verifier, clock, () => actual,
-            start => { launched = start; return true; }, new Version(10, 0, 26100));
+            start => { launched = start; return true; }, windowsVersion);
         Assert.Throws<InvalidDataException>(() => MsiPackageIdentity.Verify(stage.PackagePath, "0.12.0"));
         await Assert.ThrowsAsync<InvalidDataException>(() => nativeHandoff.StartAsync(stage, current));
         Assert.Null(launched);
@@ -149,6 +184,7 @@ public sealed class UpdateTests : IDisposable
     [InlineData("product", "\"other-product\"")]
     [InlineData("channel", "\"preview\"")]
     [InlineData("platform", "\"windows-arm64\"")]
+    [InlineData("platform", "\"windows-x86\"")]
     [InlineData("build", "0")]
     [InlineData("build", "1.5")]
     [InlineData("version", "\"0.12\"")]
@@ -162,12 +198,14 @@ public sealed class UpdateTests : IDisposable
     [InlineData("size", "536870913")]
     [InlineData("sha256", "\"abcdef\"")]
     [InlineData("sha256", "null")]
-    [InlineData("packageUri", "\"http://release.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0.msi\"")]
-    [InlineData("packageUri", "\"https://other.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0.msi\"")]
-    [InlineData("packageUri", "\"https://release.example.test:444/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0.msi\"")]
-    [InlineData("packageUri", "\"https://user@release.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0.msi\"")]
-    [InlineData("packageUri", "\"https://@release.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0.msi\"")]
-    [InlineData("packageUri", "\"https://release.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0.msi#fragment\"")]
+    [InlineData("packageUri", "\"http://release.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0-x64.msi\"")]
+    [InlineData("packageUri", "\"https://other.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0-x64.msi\"")]
+    [InlineData("packageUri", "\"https://release.example.test:444/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0-x64.msi\"")]
+    [InlineData("packageUri", "\"https://user@release.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0-x64.msi\"")]
+    [InlineData("packageUri", "\"https://@release.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0-x64.msi\"")]
+    [InlineData("packageUri", "\"https://release.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0-x64.msi#fragment\"")]
+    [InlineData("packageUri", "\"https://release.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0-arm64.msi\"")]
+    [InlineData("packageUri", "\"https://release.example.test/skodapilot/Laywerty/releases/download/v0.12.0/Laywerty-0.12.0-x86.msi\"")]
     public async Task SignedInvalidManifestIsRejectedBeforePackageAccess(string field, string value)
     {
         var transport = Transport(Sign(Payload(field, value)));
@@ -238,19 +276,21 @@ public sealed class UpdateTests : IDisposable
     }
 
     [Theory]
+    [InlineData(786431L, 786431L, "10.0.19044", "windows-x64", UpdateCheckOutcome.Available)]
+    [InlineData(786431L, 786431L, "10.0.19045", "windows-x64", UpdateCheckOutcome.Available)]
     [InlineData(786431L, 786431L, "10.0.26100", "windows-x64", UpdateCheckOutcome.Available)]
-    [InlineData(786432L, 786432L, "10.0.26100", "windows-x64", UpdateCheckOutcome.CurrentOrRollback)]
-    [InlineData(786430L, 786433L, "10.0.26100", "windows-x64", UpdateCheckOutcome.CurrentOrRollback)]
-    [InlineData(786430L, 786432L, "10.0.26100", "windows-x64", UpdateCheckOutcome.Available)]
-    [InlineData(786431L, 0L, "10.0.26100", "windows-x64", UpdateCheckOutcome.Available)]
-    [InlineData(786431L, 786431L, "10.0.26099", "windows-x64", UpdateCheckOutcome.UnsupportedSystem)]
-    [InlineData(786431L, 786431L, "10.0.26100", "windows-arm64", UpdateCheckOutcome.UnsupportedSystem)]
+    [InlineData(786432L, 786432L, "10.0.19044", "windows-x64", UpdateCheckOutcome.CurrentOrRollback)]
+    [InlineData(786430L, 786433L, "10.0.19044", "windows-x64", UpdateCheckOutcome.CurrentOrRollback)]
+    [InlineData(786430L, 786432L, "10.0.19044", "windows-x64", UpdateCheckOutcome.Available)]
+    [InlineData(786431L, 0L, "10.0.19044", "windows-x64", UpdateCheckOutcome.Available)]
+    [InlineData(786431L, 786431L, "10.0.19043", "windows-x64", UpdateCheckOutcome.UnsupportedSystem)]
+    [InlineData(786431L, 786431L, "10.0.19044", "windows-arm64", UpdateCheckOutcome.UnsupportedSystem)]
     [InlineData(786431L, 786431L, null, "windows-x64", UpdateCheckOutcome.UnsupportedSystem)]
-    [InlineData(786431L, 786431L, "10.0.26100", null, UpdateCheckOutcome.UnsupportedSystem)]
-    [InlineData(0L, 786431L, "10.0.26100", "windows-x64", UpdateCheckOutcome.UnknownHistory)]
-    [InlineData(null, 786431L, "10.0.26100", "windows-x64", UpdateCheckOutcome.UnknownHistory)]
-    [InlineData(786431L, null, "10.0.26100", "windows-x64", UpdateCheckOutcome.UnknownHistory)]
-    [InlineData(786431L, -1L, "10.0.26100", "windows-x64", UpdateCheckOutcome.UnknownHistory)]
+    [InlineData(786431L, 786431L, "10.0.19044", null, UpdateCheckOutcome.UnsupportedSystem)]
+    [InlineData(0L, 786431L, "10.0.19044", "windows-x64", UpdateCheckOutcome.UnknownHistory)]
+    [InlineData(null, 786431L, "10.0.19044", "windows-x64", UpdateCheckOutcome.UnknownHistory)]
+    [InlineData(786431L, null, "10.0.19044", "windows-x64", UpdateCheckOutcome.UnknownHistory)]
+    [InlineData(786431L, -1L, "10.0.19044", "windows-x64", UpdateCheckOutcome.UnknownHistory)]
     public async Task CheckUsesInstalledBuildHistoryAndSystemFloor(long? build, long? highest, string? os, string? platform, UpdateCheckOutcome expected)
     {
         var transport = Transport(Sign(Payload()));
@@ -516,7 +556,7 @@ public sealed class UpdateTests : IDisposable
             ["channel"] = JsonSerializer.SerializeToElement("stable"),
             ["build"] = JsonSerializer.SerializeToElement(786432),
             ["version"] = JsonSerializer.SerializeToElement("0.12.0"),
-            ["minimumWindowsVersion"] = JsonSerializer.SerializeToElement("10.0.26100"),
+            ["minimumWindowsVersion"] = JsonSerializer.SerializeToElement("10.0.19044"),
             ["publishedAt"] = JsonSerializer.SerializeToElement("2026-12-05T00:00:00Z"),
             ["validUntil"] = JsonSerializer.SerializeToElement("2026-12-06T00:00:00Z"),
             ["packageUri"] = JsonSerializer.SerializeToElement(Package.AbsoluteUri),

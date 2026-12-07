@@ -21,7 +21,7 @@ namespace Laywerty.Host.UiHarness;
 
 internal static class UpdateExercise
 {
-    private static readonly Uri Feed = new("https://release.example.test/skodapilot/Laywerty/releases/latest/download/Laywerty-update.json");
+    private static readonly Uri Feed = new("https://release.example.test/skodapilot/Laywerty/releases/latest/download/Laywerty-update-x64.json");
 
     public static int Run(string[] args)
     {
@@ -53,7 +53,7 @@ internal static class UpdateExercise
             launched = start;
             current = offered;
             return true;
-        }, (_, _) => { }, new Version(10, 0, 26100));
+        }, (_, _) => { }, new Version(10, 0, 19044));
         string[] hostArgs = ["--data-directory", data, "--dictionary-directory", args[1], "--culture", args[2],
             "--no-system-input"];
         int result = HostProgram.Run(hostArgs, async host =>
@@ -199,11 +199,11 @@ internal static class UpdateExercise
     private static (Uri Uri, byte[] Package, byte[] Envelope) CreatePackage(ECDsa key, InstalledRelease release)
     {
         byte[] package = System.Text.Encoding.UTF8.GetBytes($"Fixture for GUI lifecycle {release.Version}");
-        Uri packageUri = new(Feed, $"/skodapilot/Laywerty/releases/download/v{release.Version}/Laywerty-{release.Version}.msi");
+        Uri packageUri = new(Feed, $"/skodapilot/Laywerty/releases/download/v{release.Version}/Laywerty-{release.Version}-x64.msi");
         byte[] payload = JsonSerializer.SerializeToUtf8Bytes(new
         {
             schemaVersion = 2, product = "Laywerty", platform = "windows-x64", channel = "stable",
-            packageFormat = "msi", build = release.Build, version = release.Version, minimumWindowsVersion = "10.0.26100",
+            packageFormat = "msi", build = release.Build, version = release.Version, minimumWindowsVersion = "10.0.19044",
             publishedAt = DateTimeOffset.UtcNow.AddMinutes(-1).ToString("yyyy-MM-ddTHH:mm:ssZ"),
             validUntil = DateTimeOffset.UtcNow.AddHours(1).ToString("yyyy-MM-ddTHH:mm:ssZ"),
             packageUri = packageUri.AbsoluteUri, size = package.Length,

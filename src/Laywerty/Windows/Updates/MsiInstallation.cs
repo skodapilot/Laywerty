@@ -10,10 +10,13 @@ internal static class MsiInstallation
 {
     internal const string UpgradeCode = "{E65E94ED-BC8F-41D8-BB26-0F3A810E95E5}";
 
+    internal static bool IsSupportedWindows(Architecture architecture, Version windowsVersion) =>
+        WindowsReleaseTarget.ForArchitecture(architecture) is { } target && windowsVersion >= target.MinimumWindowsVersion;
+
     internal static InstalledRelease? Read(string executablePath)
     {
-        if (!OperatingSystem.IsWindows() || RuntimeInformation.OSArchitecture != Architecture.X64 ||
-            Environment.OSVersion.Version < new Version(10, 0, 26100))
+        if (!OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != RuntimeInformation.OSArchitecture ||
+            !IsSupportedWindows(RuntimeInformation.OSArchitecture, Environment.OSVersion.Version))
             return null;
         string expectedDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Programs", "Laywerty");

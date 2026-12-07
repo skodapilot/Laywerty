@@ -4,10 +4,13 @@ param(
     [Parameter(Mandatory)][string]$MsiPath,
     [Parameter(Mandatory)][string]$Version,
     [Parameter(Mandatory)][string]$PublishDirectory,
-    [Parameter(Mandatory)][string[]]$ExpectedFiles
+    [Parameter(Mandatory)][string[]]$ExpectedFiles,
+    [ValidateSet('x64', 'arm64', 'x86')][string]$Architecture = 'x64'
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ReleaseTarget.ps1')
+$target = Get-ReleaseTarget $Architecture
 $msiPath = (Resolve-Path -LiteralPath $MsiPath).Path
 $installer = New-Object -ComObject WindowsInstaller.Installer
 $method = [Reflection.BindingFlags]::InvokeMethod
@@ -45,8 +48,8 @@ try {
     try {
         $template = $summary.GetType().InvokeMember('Property', $property, $null, $summary, @(7))
         $wordCount = [int]$summary.GetType().InvokeMember('Property', $property, $null, $summary, @(15))
-        if ($template -notmatch '^x64;' -or ($wordCount -band 8) -eq 0) {
-            throw 'MSI summary does not declare x64 and an unelevated package.'
+        if (!$template.StartsWith($target.MsiTemplate, [StringComparison]::Ordinal) -or ($wordCount -band 8) -eq 0) {
+            throw 'MSI summary does not declare the requested architecture and an unelevated package.'
         }
     } finally {
         [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($summary)
@@ -55,14 +58,25 @@ try {
     foreach ($row in Read-Rows 'SELECT `Property`, `Value` FROM `Property`' 2) {
         $properties[$row.Fields[0]] = $row.Fields[1]
     }
-    $productIdentity = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
-        [Text.Encoding]::UTF8.GetBytes("laywerty/product/$Version"))).Substring(0, 32)
-    $expectedProductCode = [Guid]::ParseExact($productIdentity, 'N')
+    $expectedProductCode = Get-ReleaseProductCode $Version $target
     if ($properties.ProductName -cne 'Laywerty' -or $properties.ProductVersion -cne $Version -or
         $properties.UpgradeCode -ne '{E65E94ED-BC8F-41D8-BB26-0F3A810E95E5}' -or
         [Guid]$properties.ProductCode -ne $expectedProductCode -or
         $properties.ALLUSERS -or $properties.ProductLanguage -ne '1049') {
         throw 'MSI product identity or installation scope does not match.'
+    }
+    $minimumBuild = ([version]$target.MinimumWindowsVersion).Build
+    $conditions = @(Read-Rows 'SELECT `Condition` FROM `LaunchCondition`' 1 | ForEach-Object { $_.Fields[0] })
+    if ($conditions -cnotcontains "Installed OR WINDOWSBUILDNUMBER >= $minimumBuild") {
+        throw 'MSI minimum Windows version does not match the release target.'
+    }
+    if ($conditions -cnotcontains 'Installed OR NOT LAYWERTY_SAME_VERSION') {
+        throw 'MSI must prevent two architectures of the same version from sharing the installation directory.'
+    }
+    $buildSearch = @(Read-Rows 'SELECT `Type` FROM `RegLocator` WHERE `Signature_` = ''WindowsBuildNumberSearch''' 1)
+    if ($buildSearch.Count -ne 1 -or
+        (([int]$buildSearch[0].Fields[0] -band 16) -ne 0) -ne ($target.Architecture -ne 'x86')) {
+        throw 'MSI Windows build lookup uses the wrong registry view.'
     }
     $exitControls = @{}
     foreach ($row in Read-Rows 'SELECT `Control`, `X`, `Y`, `Width`, `Height` FROM `Control` WHERE `Dialog_` = ''ExitDialog''' 5) {
@@ -99,6 +113,9 @@ try {
     }
     $components = @{}
     foreach ($row in Read-Rows 'SELECT `Component`, `ComponentId`, `Directory_`, `Attributes`, `KeyPath` FROM `Component`' 5) {
+        if ((([int]$row.Fields[3] -band 256) -ne 0) -ne ($target.Architecture -ne 'x86')) {
+            throw 'MSI component bitness does not match the release target.'
+        }
         $components[$row.Fields[0]] = $row.Fields
     }
     $registry = @{}

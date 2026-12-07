@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Laywerty.Installation;
 using Laywerty.Windows.Updates;
 
@@ -18,11 +19,12 @@ internal sealed record HostUpdateTrust(UpdateManifestVerifier Verifier, string S
         var metadata = typeof(HostUpdateTrust).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>();
         string? key = metadata.SingleOrDefault(item => item.Key == "LaywertyReleasePublicKey")?.Value;
         string? id = metadata.SingleOrDefault(item => item.Key == "LaywertyReleaseKeyId")?.Value;
-        if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(id))
+        if (string.IsNullOrEmpty(key) || string.IsNullOrEmpty(id) ||
+            WindowsReleaseTarget.ForArchitecture(RuntimeInformation.ProcessArchitecture) is not { } target)
             return null;
         var origin = new Uri("https://github.com/");
-        var verifier = new UpdateManifestVerifier("Laywerty", "stable", new Uri(origin, "/skodapilot/Laywerty/releases/latest/download/Laywerty-update.json"),
-            [origin], id, Convert.FromBase64String(key));
+        var verifier = new UpdateManifestVerifier("Laywerty", "stable", new Uri(origin, $"/skodapilot/Laywerty/releases/latest/download/{target.ManifestName}"),
+            [origin], id, Convert.FromBase64String(key), target);
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string staging = HostPath.InspectDirectory(Path.Combine(local, "Laywerty.UpdateStaging")).FullPath;
         Directory.CreateDirectory(staging);

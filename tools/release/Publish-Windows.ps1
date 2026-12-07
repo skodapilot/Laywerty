@@ -5,17 +5,20 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [string]$ReleaseKeyId,
     [string]$ReleasePublicKey,
-    [string]$DictionaryDirectory
+    [string]$DictionaryDirectory,
+    [ValidateSet('x64', 'arm64', 'x86')][string]$Architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ReleaseTarget.ps1')
+$target = Get-ReleaseTarget $Architecture
 $repository = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 if (-not $DictionaryDirectory) {
     $DictionaryDirectory = Join-Path $repository 'Resources/Dictionaries/base'
 }
 if (-not [OperatingSystem]::IsWindows() -or
-    [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
-    throw 'This local release workflow requires Windows x64.'
+    [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -notin @('X64', 'Arm64', 'X86')) {
+    throw 'This release workflow requires Windows x64, ARM64 or x86.'
 }
 if (-not [IO.Path]::IsPathFullyQualified($OutputDirectory) -or $OutputDirectory -notmatch '^[A-Za-z]:[\\/]') {
     throw 'Choose a new absolute local output directory.'
@@ -58,7 +61,7 @@ $previousOutputEncoding = [Console]::OutputEncoding
 try {
     [Console]::OutputEncoding = [Text.Encoding]::UTF8
     dotnet publish (Join-Path $repository 'src/Laywerty') `
-        -c Release -r win-x64 --self-contained true -o $publish `
+        -c Release -r "win-$($target.Architecture)" --self-contained true -o $publish `
         "-p:Version=$Version" "-p:AssemblyVersion=$assemblyVersion" "-p:FileVersion=$Version.0" -p:DebugType=None -p:DebugSymbols=false `
         "-p:LaywertyReleaseKeyId=$ReleaseKeyId" "-p:LaywertyReleasePublicKey=$ReleasePublicKey" `
         -p:SkipBaseDictionaryPack=true | Out-Host
@@ -112,14 +115,22 @@ foreach ($item in Get-ChildItem -LiteralPath $publish -Recurse -Force) {
     $expanded += $item.Length
     $files.Add($relative, $item.FullName)
 }
-$required = @(
-    'Laywerty.exe', 'Laywerty.dll',
-    'Laywerty.deps.json', 'Laywerty.runtimeconfig.json',
-    'Laywerty.Core.dll', 'Interop.UIAutomationClient.dll',
-    'hostfxr.dll', 'hostpolicy.dll', 'coreclr.dll'
+$native = @(
+    'Laywerty.exe', 'hostfxr.dll', 'hostpolicy.dll', 'coreclr.dll',
+    'av_libglesv2.dll', 'libHarfBuzzSharp.dll', 'libSkiaSharp.dll'
 )
+$required = @(
+    'Laywerty.dll',
+    'Laywerty.deps.json', 'Laywerty.runtimeconfig.json',
+    'Laywerty.Core.dll', 'Interop.UIAutomationClient.dll'
+) + $native
 foreach ($name in ($required + $licenses + $spelling + $dictionaryPacks)) {
     if (-not $files.ContainsKey($name)) { throw "Required publish file is missing: $name" }
+}
+foreach ($name in $native) {
+    if ((Read-PeMachine $files[$name]) -ne $target.Machine) {
+        throw "Incorrect native architecture: $name"
+    }
 }
 $names = [string[]]@($files.Keys)
 [Array]::Sort($names, [StringComparer]::Ordinal)
