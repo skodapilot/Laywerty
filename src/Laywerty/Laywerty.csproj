@@ -1,0 +1,81 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Laywerty.Core\Laywerty.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(LaywertyReleaseKeyId)' != '' And '$(LaywertyReleasePublicKey)' != ''">
+    <AssemblyMetadata Include="LaywertyReleaseKeyId" Value="$(LaywertyReleaseKeyId)" />
+    <AssemblyMetadata Include="LaywertyReleasePublicKey" Value="$(LaywertyReleasePublicKey)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Laywerty</AssemblyName>
+    <RootNamespace>Laywerty</RootNamespace>
+    <Product>Laywerty</Product>
+    <ApplicationIcon>Assets\LayWerty.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\..\license\Laywerty\LICENSE.txt" Link="LICENSE.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\license\**\LICENSE.txt" Exclude="..\..\license\Laywerty\LICENSE.txt"
+          Link="license\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\Resources\Spelling\*"
+          Link="Spelling\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\docs\porting\spelling-dictionary-provenance.md"
+          Link="Spelling\spelling-dictionary-provenance.md"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\LayWerty.ico;Assets\LayWerty.png;Assets\LayWertyBackdrop.png" />
+    <AvaloniaResource Include="Assets\Fonts\*.ttf" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <BaseDictionaryDirectory>$(MSBuildProjectDirectory)\..\..\Resources\Dictionaries\base</BaseDictionaryDirectory>
+    <DictionaryPackGenerator>$(MSBuildProjectDirectory)\..\..\tools\dictionaries\New-DictionaryPack.ps1</DictionaryPackGenerator>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <BaseDictionaryInput Include="$(MSBuildProjectFullPath);$(DictionaryPackGenerator);$(BaseDictionaryDirectory)\en_US.txt;$(BaseDictionaryDirectory)\ru_RU.txt;$(BaseDictionaryDirectory)\LICENSE.txt" />
+    <UpToDateCheckInput Include="@(BaseDictionaryInput)" Set="BaseDictionary"
+                        Condition="'$(SkipBaseDictionaryPack)' != 'true'" />
+    <UpToDateCheckBuilt Include="$(IntermediateOutputPath)base.lwdpack;$(TargetDir)Dictionaries\base.lwdpack"
+                        Set="BaseDictionary" Condition="'$(SkipBaseDictionaryPack)' != 'true'" />
+  </ItemGroup>
+
+  <!-- Обычная сборка использует актуальные исходники базового словаря из репозитория. -->
+  <Target Name="GenerateBaseDictionaryPack"
+          Condition="'$(SkipBaseDictionaryPack)' != 'true' And '$(DesignTimeBuild)' != 'true'"
+          Inputs="@(BaseDictionaryInput)"
+          Outputs="$(IntermediateOutputPath)base.lwdpack">
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Exec Command="pwsh -NoProfile -NonInteractive -File &quot;$(DictionaryPackGenerator)&quot; -Kind Base -OutputPath &quot;$(IntermediateOutputPath)base.lwdpack&quot;"
+          WorkingDirectory="$(MSBuildProjectDirectory)" StandardOutputImportance="Low" />
+  </Target>
+
+  <Target Name="IncludeBaseDictionaryPack"
+          BeforeTargets="AssignTargetPaths"
+          DependsOnTargets="GenerateBaseDictionaryPack"
+          Condition="'$(SkipBaseDictionaryPack)' != 'true' And '$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <None Include="$(IntermediateOutputPath)base.lwdpack" Link="Dictionaries\base.lwdpack"
+            CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <FileWrites Include="$(IntermediateOutputPath)base.lwdpack" />
+    </ItemGroup>
+  </Target>
+
+</Project>

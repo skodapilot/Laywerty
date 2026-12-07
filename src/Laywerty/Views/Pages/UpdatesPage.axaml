@@ -1,0 +1,38 @@
+<UserControl
+    x:Class="Laywerty.Views.Pages.UpdatesPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Design.Width="560">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="8" Spacing="8">
+            <Border Classes="group">
+                <StackPanel Spacing="8">
+                    <SelectableTextBlock
+                        Name="UpdateState"
+                        Classes="secondary"
+                        TextWrapping="Wrap" />
+                    <ToggleSwitch
+                        Name="UpdatesAutoCheck"
+                        OffContent="Check for updates automatically"
+                        OnContent="Check for updates automatically"
+                        Tag="UpdatesAutoCheck" />
+                    <ProgressBar
+                        Name="UpdateProgress"
+                        IsIndeterminate="True"
+                        IsVisible="False" />
+                    <WrapPanel Name="UpdateActions" ItemSpacing="8" LineSpacing="8">
+                        <Button
+                            Name="CheckUpdates"
+                            Content="Check now"
+                            Tag="CheckUpdates" />
+                        <Button
+                            Name="InstallUpdate"
+                            Content="Download update"
+                            IsVisible="False"
+                            Tag="InstallUpdate" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

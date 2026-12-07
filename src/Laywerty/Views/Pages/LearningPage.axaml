@@ -1,0 +1,29 @@
+<UserControl
+    x:Class="Laywerty.Views.Pages.LearningPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Design.Height="544"
+    Design.Width="560">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,8,8" Spacing="8">
+            <Border Classes="group">
+                <StackPanel>
+                    <ToggleSwitch Name="Learning"
+                                  OffContent="Learning"
+                                  OnContent="Learning"
+                                  Tag="Learning" />
+                    <TextBlock Classes="secondary toggleDescription"
+                               Tag="LearningDescription"
+                               Text="Learn from completed words and correction feedback. Personal dictionary stays on this device."
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+            <Border Classes="group">
+                <Button
+                    Name="ShowPersonalWords"
+                    Content="Personal dictionary"
+                    Tag="PersonalWords" />
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

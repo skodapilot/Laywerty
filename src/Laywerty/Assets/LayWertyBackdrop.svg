@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="600" viewBox="50 30 350 300">
+  <title>Laywerty — объёмный монохромный логотип</title>
+  <defs>
+    <linearGradient id="edge" x1="0" y1="0" x2="0.8" y2="1">
+      <stop stop-color="#969696"/>
+      <stop offset="1" stop-color="#363636"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0.8" y2="1">
+      <stop stop-color="#bcbcbc"/>
+      <stop offset="1" stop-color="#606060"/>
+    </linearGradient>
+    <linearGradient id="faceW" x1="0" y1="0" x2="0.8" y2="1">
+      <stop stop-color="#fafafa"/>
+      <stop offset="1" stop-color="#b0b0b0"/>
+    </linearGradient>
+    <linearGradient id="faceC" x1="0" y1="0" x2="0.8" y2="1">
+      <stop stop-color="#999999"/>
+      <stop offset="1" stop-color="#4d4d4d"/>
+    </linearGradient>
+    <filter id="shadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+    <rect id="keyW" x="22" y="18" width="204" height="208" rx="48"/>
+    <rect id="keyC" x="160" y="106" width="204" height="208" rx="48"/>
+  </defs>
+
+  <!-- Проекция плоскости логотипа под углом; глубина клавиш направлена вниз. -->
+  <g transform="translate(0 28)" fill="#303030" opacity=".28" filter="url(#shadow)">
+    <g transform="matrix(.88 .24 -.40 .63 120 12)">
+      <use href="#keyW"/>
+      <use href="#keyC"/>
+    </g>
+  </g>
+
+  <g fill="url(#edge)">
+    <use href="#keyW" transform="matrix(.88 .24 -.40 .63 120 34)"/>
+    <use href="#keyW" transform="matrix(.88 .24 -.40 .63 120 28)"/>
+    <use href="#keyW" transform="matrix(.88 .24 -.40 .63 120 22)"/>
+    <use href="#keyW" transform="matrix(.88 .24 -.40 .63 120 16)"/>
+  </g>
+  <g transform="matrix(.88 .24 -.40 .63 120 12)">
+    <use href="#keyW" fill="url(#rim)" stroke="#626262" stroke-width="1.5"/>
+    <rect x="37" y="33" width="174" height="160" rx="32" fill="url(#faceW)" stroke="#e3e3e3" stroke-width="2"/>
+    <path d="M60 68 H82 L101 125 L119 68 H138 L157 125 L176 68 H198 L169 154 H148 L129 99 L110 154 H89 Z" fill="#454545"/>
+  </g>
+
+  <g fill="url(#edge)">
+    <use href="#keyC" transform="matrix(.88 .24 -.40 .63 120 34)"/>
+    <use href="#keyC" transform="matrix(.88 .24 -.40 .63 120 28)"/>
+    <use href="#keyC" transform="matrix(.88 .24 -.40 .63 120 22)"/>
+    <use href="#keyC" transform="matrix(.88 .24 -.40 .63 120 16)"/>
+  </g>
+  <g transform="matrix(.88 .24 -.40 .63 120 12)">
+    <use href="#keyC" fill="url(#rim)" stroke="#626262" stroke-width="1.5"/>
+    <rect x="175" y="121" width="174" height="160" rx="32" fill="url(#faceC)" stroke="#a8a8a8" stroke-width="2"/>
+    <path d="M219 155 H241 V222 H278 V155 H300 V222 H311 V260 H290 V243 H219 Z" fill="#f3f3f3"/>
+
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="11">
+      <path d="M244 28 C284 28 309 48 320 82 M304 72 L320 82 L325 64" stroke="#8c8c8c"/>
+      <path d="M142 298 C111 298 84 285 64 252 M62 270 L64 252 L83 260" stroke="#646464"/>
+    </g>
+  </g>
+</svg>

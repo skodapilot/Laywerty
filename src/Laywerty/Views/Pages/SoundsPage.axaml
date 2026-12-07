@@ -1,0 +1,53 @@
+<UserControl
+    x:Class="Laywerty.Views.Pages.SoundsPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Design.Height="544"
+    Design.Width="560">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,8,8" Spacing="16">
+            <Border Classes="group">
+                <StackPanel Spacing="8">
+                    <StackPanel>
+                        <ToggleSwitch
+                            Name="Sound"
+                            OffContent="Sound"
+                            OnContent="Sound"
+                            Tag="Sound" />
+                        <TextBlock
+                            Classes="secondary toggleDescription"
+                            Tag="SoundDescription"
+                            Text="Play a sound when automatic switching is toggled. Background corrections and layout switches do not currently play sounds."
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock
+                        Name="SoundState"
+                        Classes="secondary"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Name="SoundDescription"
+                        Classes="secondary"
+                        Tag="SoundSystemDescription"
+                        Text="Sounds follow your system sound scheme and notification volume. Some system sounds may be silent."
+                        TextWrapping="Wrap" />
+                    <StackPanel Spacing="8">
+                        <TextBlock
+                            Name="LayoutSoundNameLabel"
+                            Classes="secondary"
+                            Tag="LayoutSoundName"
+                            Text="Automatic switching melody"
+                            TextWrapping="Wrap" />
+                        <ComboBox Name="LayoutSoundName" HorizontalAlignment="Stretch" />
+                        <TextBox Name="LegacyLayoutSoundName" IsVisible="False" />
+                    </StackPanel>
+                    <WrapPanel ItemSpacing="8" LineSpacing="8">
+                        <Button
+                            Name="PreviewSound"
+                            Content="Preview sound"
+                            Tag="PreviewSound" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

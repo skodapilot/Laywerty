@@ -1,0 +1,115 @@
+<Application
+    x:Class="Laywerty.App"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:notifications="using:Avalonia.Controls.Notifications">
+    <Application.Resources>
+        <ResourceDictionary>
+            <FontFamily x:Key="ContentControlThemeFontFamily">avares://Laywerty/Assets/Fonts#Inter, $Default</FontFamily>
+            <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
+            <StaticResource x:Key="OverlayCornerRadius" ResourceKey="ControlCornerRadius" />
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="StatusWarningBrush">#9C5B00</SolidColorBrush>
+                    <SolidColorBrush x:Key="DisabledCardBorderBrush">#1A000000</SolidColorBrush>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="StatusWarningBrush">#FF9F0A</SolidColorBrush>
+                    <SolidColorBrush x:Key="DisabledCardBorderBrush">#1AFFFFFF</SolidColorBrush>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+    <Application.Styles>
+        <FluentTheme />
+        <Style Selector="Window">
+            <Setter Property="Icon" Value="avares://Laywerty/Assets/LayWerty.ico" />
+        </Style>
+        <Style Selector="Window.switcher">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Background" Value="{DynamicResource SystemControlPageBackgroundChromeLowBrush}" />
+        </Style>
+        <Style Selector=":is(TemplatedControl)">
+            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+        </Style>
+        <Style Selector="Border">
+            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+        </Style>
+        <Style Selector=":is(Window) /template/ Border">
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="ToggleSwitch:checked /template/ Border#OuterBorder, ToggleSwitch:unchecked /template/ Border#OuterBorder, ToggleSwitch:checked /template/ Border#SwitchKnobBounds, ToggleSwitch:unchecked /template/ Border#SwitchKnobBounds">
+            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+        </Style>
+        <Style Selector="TextBlock.sectionTitle">
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.secondary">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumHighBrush}" />
+        </Style>
+        <Style Selector="TextBlock.toggleDescription">
+            <Setter Property="Margin" Value="52,0,0,0" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="Border.group">
+            <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="8,8" />
+        </Style>
+        <Style Selector="Border.group:disabled">
+            <Setter Property="Background" Value="{DynamicResource SystemControlPageBackgroundChromeLowBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DisabledCardBorderBrush}" />
+        </Style>
+        <Style Selector="Border.group:disabled TextBlock.secondary:not(.statusWarning)">
+            <Setter Property="Foreground" Value="{DynamicResource SystemControlDisabledBaseMediumLowBrush}" />
+        </Style>
+        <Style Selector="TextBlock.statusWarning">
+            <Setter Property="Foreground" Value="{DynamicResource StatusWarningBrush}" />
+        </Style>
+        <Style Selector="ListBox.navigation">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBox.navigation ListBoxItem, Button.navigation">
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="Padding" Value="12,6" />
+        </Style>
+        <Style Selector="Button.navigation">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.navigation:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SystemControlHighlightListLowBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemControlHighlightAltBaseHighBrush}" />
+        </Style>
+        <Style Selector="Button.navigation:pressed">
+            <Setter Property="RenderTransform" Value="none" />
+        </Style>
+        <Style Selector="Button.navigation:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SystemControlHighlightListMediumBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemControlHighlightAltBaseHighBrush}" />
+        </Style>
+        <Style Selector="Button.navigation:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemControlDisabledBaseMediumLowBrush}" />
+        </Style>
+        <Style Selector="NotificationCard:success /template/ ContentPresenter#PART_ContentPresenter, NotificationCard:error /template/ ContentPresenter#PART_ContentPresenter, NotificationCard:warning /template/ ContentPresenter#PART_ContentPresenter, NotificationCard:information /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="ContentTemplate">
+                <DataTemplate x:DataType="notifications:INotification">
+                    <TextBlock
+                        Margin="12"
+                        MaxHeight="80"
+                        Text="{CompiledBinding Message}"
+                        TextWrapping="Wrap" />
+                </DataTemplate>
+            </Setter>
+        </Style>
+    </Application.Styles>
+</Application>

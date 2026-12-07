@@ -1,0 +1,28 @@
+<UserControl
+    x:Class="Laywerty.Views.Pages.AboutPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Design.Width="560">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="8" Spacing="8">
+            <Border Classes="group">
+                <StackPanel Spacing="8">
+                    <TextBlock
+                        FontSize="22"
+                        FontWeight="SemiBold"
+                        Tag="AppName"
+                        Text="Laywerty" />
+                    <TextBlock
+                        Name="VersionText"
+                        Classes="secondary"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Classes="secondary"
+                        Tag="AppDescription"
+                        Text="A utility for automatic keyboard layout switching."
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

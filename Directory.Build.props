@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Провайдер GitHub SourceLink в .NET 10 отклоняет идентификаторы коммитов SHA-256 этого репозитория. -->
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+</Project>

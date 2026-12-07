@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Laywerty/Laywerty.csproj" />
+    <Project Path="src/Laywerty.Core/Laywerty.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Laywerty.UI.Tests/Laywerty.UI.Tests.csproj" />
+    <Project Path="tests/Laywerty.Core.Tests/Laywerty.Core.Tests.csproj" />
+    <Project Path="tests/Laywerty.Host.Tests/Laywerty.Host.Tests.csproj" />
+    <Project Path="tests/Laywerty.Windows.Tests/Laywerty.Windows.Tests.csproj" />
+  </Folder>
+</Solution>

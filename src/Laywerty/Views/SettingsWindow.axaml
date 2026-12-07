@@ -1,0 +1,110 @@
+<Window
+    x:Class="Laywerty.Views.SettingsWindow"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:pages="using:Laywerty.Views.Pages"
+    xmlns:vm="using:Laywerty.ViewModels"
+    Title="Laywerty"
+    Width="640"
+    Height="480"
+    MinWidth="640"
+    MinHeight="480"
+    x:DataType="vm:SettingsViewModel"
+    Classes="switcher"
+    WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <x:Double x:Key="SettingsBackdropOpacity">0.22</x:Double>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <x:Double x:Key="SettingsBackdropOpacity">0.14</x:Double>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Grid
+        Margin="8"
+        RowDefinitions="*,Auto"
+        RowSpacing="8">
+        <Image
+            Name="SettingsBackdrop"
+            Grid.RowSpan="2"
+            Width="270"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Bottom"
+            IsHitTestVisible="False"
+            Opacity="{DynamicResource SettingsBackdropOpacity}"
+            RenderOptions.BitmapInterpolationMode="HighQuality"
+            Source="avares://Laywerty/Assets/LayWertyBackdrop.png"
+            Stretch="Uniform" />
+        <Grid
+            ColumnDefinitions="187,*"
+            ColumnSpacing="8">
+            <ListBox
+                Name="Navigation"
+                AutoScrollToSelectedItem="True"
+                Classes="navigation"
+                ScrollViewer.AllowAutoHide="False"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                ScrollViewer.VerticalScrollBarVisibility="Auto"
+                SelectionMode="Single" />
+            <ContentControl
+                Name="PageContent"
+                Grid.Column="1"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch">
+                <pages:GeneralPage />
+            </ContentControl>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="187,*,Auto" ColumnSpacing="8">
+            <Button
+                Name="Exit"
+                Classes="navigation"
+                Content="Quit application"
+                IsVisible="False" />
+            <ProgressBar
+                Name="BusyProgress"
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                IsIndeterminate="True"
+                IsVisible="False" />
+            <WrapPanel
+                Grid.Column="2"
+                MaxWidth="310"
+                VerticalAlignment="Center"
+                ItemSpacing="8"
+                LineSpacing="8">
+                <Button
+                    Name="RetrySave"
+                    Content="Retry save"
+                    IsVisible="{CompiledBinding HasUnsavedChanges,
+                                                 Mode=OneWay}" />
+            </WrapPanel>
+        </Grid>
+        <Border
+            Name="ConfirmationPanel"
+            Grid.RowSpan="2"
+            MaxWidth="440"
+            Margin="16"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Classes="group"
+            IsVisible="False"
+            Padding="16">
+            <StackPanel Spacing="12">
+                <ScrollViewer MaxHeight="110" HorizontalScrollBarVisibility="Disabled">
+                    <TextBlock
+                        Name="ConfirmationText"
+                        AutomationProperties.LiveSetting="Assertive"
+                        TextWrapping="Wrap" />
+                </ScrollViewer>
+                <WrapPanel HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="8">
+                    <Button Name="Confirm" Classes="accent" Content="Confirm" />
+                    <Button Name="CancelConfirmation" Content="Cancel" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Compile Include="..\BuildBoundaryAssertions.cs" Link="BuildBoundaryAssertions.cs" />
+    <None Update="Fixtures\golden_decisions.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures\language-policy-cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\Resources\Spelling\*"
+          Link="Spelling\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Laywerty.Core\Laywerty.Core.csproj" />
+  </ItemGroup>
+
+</Project>

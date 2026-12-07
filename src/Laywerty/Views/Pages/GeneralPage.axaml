@@ -1,0 +1,70 @@
+<UserControl
+    x:Class="Laywerty.Views.Pages.GeneralPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Design.Width="560">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,8,8" Spacing="8">
+            <Border Classes="group">
+                <StackPanel Spacing="8">
+                    <ToggleSwitch
+                        Name="AutoSwitch"
+                        OffContent="Automatic switching"
+                        OnContent="Automatic switching"
+                        Tag="AutoSwitch" />
+                </StackPanel>
+            </Border>
+            <Border
+                Classes="group"
+                IsEnabled="{Binding IsEnabled, ElementName=AutoStart}">
+                <ToggleSwitch
+                    Name="AutoStart"
+                    OffContent="Start at sign-in"
+                    OnContent="Start at sign-in"
+                    Tag="AutoStart" />
+            </Border>
+            <Border Classes="group">
+                <StackPanel>
+                    <ToggleSwitch
+                        Name="SingleShift"
+                        OffContent="Single Shift"
+                        OnContent="Single Shift"
+                        Tag="SingleShift" />
+                    <TextBlock
+                        Classes="secondary toggleDescription"
+                        Tag="SingleShiftDescription"
+                        Text="Tap and release Shift to switch the layout."
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+            <Border Classes="group">
+                <StackPanel>
+                    <ToggleSwitch
+                        Name="DoubleShift"
+                        OffContent="Double Shift"
+                        OnContent="Double Shift"
+                        Tag="DoubleShift" />
+                    <TextBlock
+                        Classes="secondary toggleDescription"
+                        Tag="DoubleShiftDescription"
+                        Text="Tap Shift twice to convert the last tracked word."
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+            <Border Classes="group">
+                <StackPanel>
+                    <ToggleSwitch
+                        Name="SplitShift"
+                        OffContent="Left Shift + Right Shift"
+                        OnContent="Left Shift + Right Shift"
+                        Tag="SplitShift" />
+                    <TextBlock
+                        Classes="secondary toggleDescription"
+                        Tag="SplitShiftDescription"
+                        Text="Hold both Shift keys and release them to toggle automatic switching."
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

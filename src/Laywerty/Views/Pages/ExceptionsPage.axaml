@@ -1,0 +1,130 @@
+<UserControl
+    x:Class="Laywerty.Views.Pages.ExceptionsPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Laywerty.Views"
+    Design.Height="544"
+    Design.Width="560">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,8,8" Spacing="16">
+            <Border Classes="group">
+                <StackPanel Spacing="8">
+                    <TextBlock
+                        AutomationProperties.HeadingLevel="2"
+                        FontWeight="SemiBold"
+                        Tag="GameDenials"
+                        Text="Applications excluded from background input"
+                        TextWrapping="Wrap" />
+                    <StackPanel Spacing="8">
+                        <TextBlock
+                            Name="GameApplicationLabel"
+                            Classes="secondary"
+                            Tag="BackgroundExclusionApplication"
+                            Text="Executable file name"
+                            TextWrapping="Wrap" />
+                        <TextBox Name="GameApplication" MinHeight="32" />
+                    </StackPanel>
+                    <Button
+                        Name="DenyGame"
+                        Content="Exclude application"
+                        Tag="DenyGame" />
+                    <StackPanel Spacing="8">
+                        <TextBlock
+                            Name="GameDenialsEmpty"
+                            Classes="secondary"
+                            Tag="EmptyList"
+                            Text="No entries yet."
+                            TextWrapping="Wrap" />
+                        <ListBox
+                            Name="GameDenialsList"
+                            Height="128"
+                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                            SelectionMode="Single" />
+                    </StackPanel>
+                    <Button
+                        Name="RestoreGameRecognition"
+                        Content="Remove exclusion"
+                        Tag="RestoreGameRecognition" />
+                </StackPanel>
+            </Border>
+            <Border Classes="group">
+                <StackPanel Spacing="8">
+                    <TextBlock
+                        AutomationProperties.HeadingLevel="2"
+                        FontWeight="SemiBold"
+                        Tag="WordExceptions"
+                        Text="Word exceptions"
+                        TextWrapping="Wrap" />
+                    <StackPanel Spacing="8">
+                        <TextBlock
+                            Name="NewWordExceptionLabel"
+                            Classes="secondary"
+                            Tag="Word"
+                            Text="Word"
+                            TextWrapping="Wrap" />
+                        <TextBox Name="NewWordException" MinHeight="32" />
+                    </StackPanel>
+                    <Button
+                        Name="AddWordException"
+                        Content="Add"
+                        Tag="Add" />
+                    <StackPanel Spacing="8">
+                        <TextBlock
+                            Name="WordExceptionsEmpty"
+                            Classes="secondary"
+                            Tag="EmptyList"
+                            Text="No entries yet."
+                            TextWrapping="Wrap" />
+                        <ListBox
+                            Name="WordExceptionsList"
+                            Height="128"
+                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                            SelectionMode="Single" />
+                    </StackPanel>
+                    <Button
+                        Name="RemoveWordException"
+                        Content="Remove"
+                        Tag="Remove" />
+                </StackPanel>
+            </Border>
+            <Border Classes="group">
+                <StackPanel Spacing="8">
+                    <TextBlock
+                        AutomationProperties.HeadingLevel="2"
+                        FontWeight="SemiBold"
+                        Tag="LearnedExceptions"
+                        Text="Learned exceptions"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Classes="secondary"
+                        Tag="LearnedExceptionsDescription"
+                        Text="Previously learned exceptions. They are stored for compatibility and can be deleted."
+                        TextWrapping="Wrap" />
+                    <StackPanel Spacing="8">
+                        <TextBlock
+                            Name="LearnedExceptionsEmpty"
+                            Classes="secondary"
+                            Tag="EmptyList"
+                            Text="No entries yet."
+                            TextWrapping="Wrap" />
+                        <ListBox
+                            Name="LearnedExceptionsList"
+                            Height="128"
+                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                            SelectionMode="Single" />
+                    </StackPanel>
+                    <WrapPanel ItemSpacing="8" LineSpacing="8">
+                        <Button
+                            Name="RemoveLearnedException"
+                            Content="Remove"
+                            Tag="Remove" />
+                        <Button
+                            Name="ClearLearnedExceptions"
+                            Content="Remove all"
+                            Tag="RemoveAll" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: laywerty-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref_type == 'tag'
+    runs-on: windows-2025
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          global-json-file: global.json
+
+      - name: Validate release prerequisites
+        shell: pwsh
+        env:
+          DICTIONARIES_APPROVED: ${{ vars.LAYWERTY_DICTIONARIES_APPROVED }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if ($env:DICTIONARIES_APPROVED -cne 'true') { throw 'The distribution rights for the base dictionaries have not been approved.' }
+          if ($env:RELEASE_TAG -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Expected a version tag vX.Y.Z.' }
+          "LAYWERTY_VERSION=$($env:RELEASE_TAG.Substring(1))" >> $env:GITHUB_ENV
+
+      - name: Test with release dictionaries
+        run: dotnet test Laywerty.slnx -c Release
+
+      - name: Build and sign the release manifest
+        shell: pwsh
+        env:
+          RELEASE_KEY_ID: ${{ vars.LAYWERTY_RELEASE_KEY_ID }}
+          RELEASE_PUBLIC_KEY: ${{ secrets.LAYWERTY_RELEASE_PUBLIC_KEY }}
+          RELEASE_PRIVATE_KEY: ${{ secrets.LAYWERTY_RELEASE_PRIVATE_KEY }}
+        run: |
+          if (!$env:RELEASE_KEY_ID -or !$env:RELEASE_PUBLIC_KEY -or !$env:RELEASE_PRIVATE_KEY) { throw 'Release signing configuration is incomplete.' }
+          $keyDirectory = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
+          New-Item -ItemType Directory -Path $keyDirectory | Out-Null
+          $public = Join-Path $keyDirectory 'public.spki'
+          $private = Join-Path $keyDirectory 'private.pem'
+          $output = Join-Path $env:RUNNER_TEMP 'laywerty-release'
+          try {
+              [IO.File]::WriteAllBytes($public, [Convert]::FromBase64String($env:RELEASE_PUBLIC_KEY))
+              [IO.File]::WriteAllText($private, $env:RELEASE_PRIVATE_KEY)
+              Remove-Item Env:RELEASE_PRIVATE_KEY
+              & ./tools/release/Build-Msi.ps1 -Version $env:LAYWERTY_VERSION -OutputDirectory $output `
+                -ReleaseKeyId $env:RELEASE_KEY_ID -ReleasePublicKeyPath $public -ReleasePrivateKeyPath $private
+              Copy-Item -LiteralPath (Join-Path $output "Laywerty-$env:LAYWERTY_VERSION.json") -Destination (Join-Path $output 'Laywerty-update.json')
+              "LAYWERTY_RELEASE_DIR=$output" >> $env:GITHUB_ENV
+          } finally {
+              Remove-Item -LiteralPath $private, $public -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Publish immutable versioned assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $msi = Join-Path $env:LAYWERTY_RELEASE_DIR "Laywerty-$env:LAYWERTY_VERSION.msi"
+          $manifest = Join-Path $env:LAYWERTY_RELEASE_DIR 'Laywerty-update.json'
+          gh release create $env:RELEASE_TAG $msi $manifest --verify-tag --latest --generate-notes
+          if ($LASTEXITCODE -ne 0) { throw 'Release publication failed.' }

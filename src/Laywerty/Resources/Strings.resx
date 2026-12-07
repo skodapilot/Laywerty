@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="AppName" xml:space="preserve"><value>Laywerty</value></data>
+  <data name="SettingsTitle" xml:space="preserve"><value>Settings</value></data>
+  <data name="AppDescription" xml:space="preserve"><value>A utility for automatic keyboard layout switching.</value></data>
+  <data name="RuntimeInactive" xml:space="preserve"><value>Background input is not running</value></data>
+  <data name="RuntimeActive" xml:space="preserve"><value>Active — automatic switching enabled</value></data>
+  <data name="RuntimeManualOnly" xml:space="preserve"><value>Active — automatic switching off</value></data>
+  <data name="TrayModeAutomatic" xml:space="preserve"><value>Automatic</value></data>
+  <data name="TrayModeManual" xml:space="preserve"><value>Manual</value></data>
+  <data name="BackgroundInputAvailable" xml:space="preserve"><value>Text correction in other applications is available.</value></data>
+  <data name="BackgroundInputUnavailable" xml:space="preserve"><value>Text correction in other applications is unavailable: background input is not running.</value></data>
+  <data name="ElevatedHostTitle" xml:space="preserve"><value>Laywerty is running with elevated rights</value></data>
+  <data name="ElevatedHostWarning" xml:space="preserve"><value>Laywerty was started with administrator rights. Background input does not run in this mode, so text is not corrected in other applications. Start Laywerty again as a regular user, without administrator rights.</value></data>
+  <data name="AutoSwitch" xml:space="preserve"><value>Automatic switching</value></data>
+  <data name="Layouts" xml:space="preserve"><value>Keyboard layouts</value></data>
+  <data name="CurrentLayout" xml:space="preserve"><value>Current app layout</value></data>
+  <data name="UnknownLayout" xml:space="preserve"><value>Current layout is unknown.</value></data>
+  <data name="EnglishLayout" xml:space="preserve"><value>English layout</value></data>
+  <data name="RussianLayout" xml:space="preserve"><value>Russian layout</value></data>
+  <data name="LanguageEnglish" xml:space="preserve"><value>English</value></data>
+  <data name="LanguageSystem" xml:space="preserve"><value>System</value></data>
+  <data name="InterfaceLanguage" xml:space="preserve"><value>Interface language</value></data>
+  <data name="Interface" xml:space="preserve"><value>Interface</value></data>
+  <data name="Sounds" xml:space="preserve"><value>Sounds</value></data>
+  <data name="LanguageRussian" xml:space="preserve"><value>Russian</value></data>
+  <data name="LayoutSupported" xml:space="preserve"><value>Supported</value></data>
+  <data name="LayoutUnsupported" xml:space="preserve"><value>Unsupported layout</value></data>
+  <data name="LayoutAmbiguous" xml:space="preserve"><value>Ambiguous layout</value></data>
+  <data name="LayoutPairReady" xml:space="preserve"><value>English and Russian layouts selected.</value></data>
+  <data name="LayoutPairUnavailable" xml:space="preserve"><value>Select an installed, supported English and Russian layout.</value></data>
+  <data name="InvalidLayout" xml:space="preserve"><value>Choose a supported, installed layout for the correct language.</value></data>
+  <data name="NoSelection" xml:space="preserve"><value>No selection</value></data>
+  <data name="SingleShift" xml:space="preserve"><value>Single Shift</value></data>
+  <data name="SingleShiftDescription" xml:space="preserve"><value>Tap and release Shift to switch the layout.</value></data>
+  <data name="SingleShiftDoubleShiftDescription" xml:space="preserve"><value>When Double Shift is enabled, switching waits briefly for a second tap.</value></data>
+  <data name="DoubleShift" xml:space="preserve"><value>Double Shift</value></data>
+  <data name="DoubleShiftDescription" xml:space="preserve"><value>Tap Shift twice to convert the last tracked word.</value></data>
+  <data name="SplitShift" xml:space="preserve"><value>Left Shift + Right Shift</value></data>
+  <data name="SplitShiftDescription" xml:space="preserve"><value>Hold both Shift keys and release them to toggle automatic switching.</value></data>
+  <data name="Corrections" xml:space="preserve"><value>Corrections</value></data>
+  <data name="InstantCorrection" xml:space="preserve"><value>Instant correction</value></data>
+  <data name="InstantCorrectionDescription" xml:space="preserve"><value>Correct a word before the space when automatic switching is enabled.</value></data>
+  <data name="TypoCorrection" xml:space="preserve"><value>Typo correction</value></data>
+  <data name="TypoCorrectionDescription" xml:space="preserve"><value>Correct obvious typos after a space</value></data>
+  <data name="TypoCorrectionUnavailableEnglish" xml:space="preserve"><value>English spelling dictionaries are unavailable.</value></data>
+  <data name="TypoCorrectionUnavailableRussian" xml:space="preserve"><value>Russian spelling dictionaries are unavailable.</value></data>
+  <data name="SmartCase" xml:space="preserve"><value>Smart case</value></data>
+  <data name="SmartCaseDescription" xml:space="preserve"><value>Correct accidental capitalization and capitalize the first word of a sentence.</value></data>
+  <data name="Yoficator" xml:space="preserve"><value>Restore ё</value></data>
+  <data name="YoficatorDescription" xml:space="preserve"><value>Restore the letter ё in supported Russian words.</value></data>
+  <data name="ExceptionsTitle" xml:space="preserve"><value>Exceptions</value></data>
+  <data name="WordExceptions" xml:space="preserve"><value>Word exceptions</value></data>
+  <data name="Word" xml:space="preserve"><value>Word</value></data>
+  <data name="InvalidWordException" xml:space="preserve"><value>Enter 2–20 characters with at least one letter and no prohibited characters.</value></data>
+  <data name="ApplicationIdentifier" xml:space="preserve"><value>Application identifier</value></data>
+  <data name="InvalidApplication" xml:space="preserve"><value>Enter a valid application identifier.</value></data>
+  <data name="LearnedExceptions" xml:space="preserve"><value>Learned exceptions</value></data>
+  <data name="LearnedExceptionsDescription" xml:space="preserve"><value>Previously learned exceptions. They are stored for compatibility and can be deleted.</value></data>
+  <data name="Original" xml:space="preserve"><value>Original</value></data>
+  <data name="Correction" xml:space="preserve"><value>Correction</value></data>
+  <data name="PersonalWords" xml:space="preserve"><value>Personal dictionary</value></data>
+  <data name="PersonalWordsDescription" xml:space="preserve"><value>Words from manual corrections and automatic learning, with confirmation counts for each source.</value></data>
+  <data name="VocabularyManualSource" xml:space="preserve"><value>Manual</value></data>
+  <data name="VocabularyAutomaticSource" xml:space="preserve"><value>Auto learning</value></data>
+  <data name="InvalidVocabulary" xml:space="preserve"><value>Choose a valid vocabulary entry.</value></data>
+  <data name="DeleteWordsConfirmation" xml:space="preserve"><value>Delete all words in this list? This cannot be undone.</value></data>
+  <data name="DeleteLearnedExceptionsConfirmation" xml:space="preserve"><value>Delete all learned exceptions?</value></data>
+  <data name="GameDenials" xml:space="preserve"><value>Applications excluded from background input</value></data>
+  <data name="BackgroundExclusionApplication" xml:space="preserve"><value>Executable file name</value></data>
+  <data name="DenyGame" xml:space="preserve"><value>Exclude application</value></data>
+  <data name="RestoreGameRecognition" xml:space="preserve"><value>Remove exclusion</value></data>
+  <data name="Theme" xml:space="preserve"><value>Theme</value></data>
+  <data name="ThemeSystem" xml:space="preserve"><value>System</value></data>
+  <data name="ThemeLight" xml:space="preserve"><value>Light</value></data>
+  <data name="ThemeDark" xml:space="preserve"><value>Dark</value></data>
+  <data name="Sound" xml:space="preserve"><value>Sound</value></data>
+  <data name="SoundDescription" xml:space="preserve"><value>Play a sound when automatic switching is toggled. Background corrections and layout switches do not currently play sounds.</value></data>
+  <data name="LayoutSoundName" xml:space="preserve"><value>Automatic switching melody</value></data>
+  <data name="PreviewSound" xml:space="preserve"><value>Preview sound</value></data>
+  <data name="SoundPreviewed" xml:space="preserve"><value>Sound preview request succeeded.</value></data>
+  <data name="SoundPreviewSilent" xml:space="preserve"><value>No sound selected.</value></data>
+  <data name="SoundUnavailable" xml:space="preserve"><value>Sound preview is unavailable.</value></data>
+  <data name="SoundAvailable" xml:space="preserve"><value>Sound preview is available.</value></data>
+  <data name="SoundChoiceNone" xml:space="preserve"><value>No sound</value></data>
+  <data name="SoundChoicePop" xml:space="preserve"><value>Pop — Default system sound</value></data>
+  <data name="SoundChoiceGlass" xml:space="preserve"><value>Glass — Information sound</value></data>
+  <data name="SoundChoicePing" xml:space="preserve"><value>Ping — Question sound</value></data>
+  <data name="SoundChoiceBasso" xml:space="preserve"><value>Basso — Exclamation sound</value></data>
+  <data name="SoundChoiceLegacy" xml:space="preserve"><value>{0} — Uses default sound (Pop)</value></data>
+  <data name="SoundSystemDescription" xml:space="preserve"><value>Sounds follow your system sound scheme and notification volume. Some system sounds may be silent.</value></data>
+  <data name="InvalidSound" xml:space="preserve"><value>Enter a valid sound name.</value></data>
+  <data name="Statistics" xml:space="preserve"><value>Statistics</value></data>
+  <data name="AutoSwitchCount" xml:space="preserve"><value>Automatic switches</value></data>
+  <data name="TypoFixCount" xml:space="preserve"><value>Typos corrected</value></data>
+  <data name="ShiftSwitchCount" xml:space="preserve"><value>Layout switches by hotkey</value></data>
+  <data name="ManualSwitchCount" xml:space="preserve"><value>Manual conversions</value></data>
+  <data name="EstimatedHours" xml:space="preserve"><value>Estimated hours saved</value></data>
+  <data name="FirstLaunch" xml:space="preserve"><value>Since first launch</value></data>
+  <data name="ResetStatistics" xml:space="preserve"><value>Reset statistics</value></data>
+  <data name="ResetStatisticsConfirmation" xml:space="preserve"><value>Reset all local statistics?</value></data>
+  <data name="AutoStart" xml:space="preserve"><value>Start at sign-in</value></data>
+  <data name="AutoStartUnavailable" xml:space="preserve"><value>Autostart is unavailable in the current launch mode.</value></data>
+  <data name="StartupFailed" xml:space="preserve"><value>Could not start. Check the local settings, learning data and EN/RU dictionary files. No recovery overwrite was attempted.</value></data>
+  <data name="StartupOptionsInvalid" xml:space="preserve"><value>Invalid startup options.</value></data>
+  <data name="AlreadyRunning" xml:space="preserve"><value>An instance is already running for this data directory.</value></data>
+  <data name="Updates" xml:space="preserve"><value>Updates</value></data>
+  <data name="UpdatesAutoCheck" xml:space="preserve"><value>Check for updates automatically</value></data>
+  <data name="UpdatesAutoInstall" xml:space="preserve"><value>Install updates automatically</value></data>
+  <data name="UpdatesUnavailable" xml:space="preserve"><value>Updates unavailable.</value></data>
+  <data name="UpdatesAvailable" xml:space="preserve"><value>Ready to check for updates.</value></data>
+  <data name="CheckUpdates" xml:space="preserve"><value>Check now</value></data>
+  <data name="InstallUpdate" xml:space="preserve"><value>Download update</value></data>
+  <data name="UpdateChecked" xml:space="preserve"><value>Update check completed.</value></data>
+  <data name="UpdatePrepared" xml:space="preserve"><value>The update will be installed when you quit the application.</value></data>
+  <data name="UpdateOfferAvailable" xml:space="preserve"><value>A new version is available.</value></data>
+  <data name="UpdateChecking" xml:space="preserve"><value>Checking for updates…</value></data>
+  <data name="UpdateNoNewerRelease" xml:space="preserve"><value>No updates available.</value></data>
+  <data name="UpdateRejected" xml:space="preserve"><value>Update unavailable. Check again.</value></data>
+  <data name="UpdateFailed" xml:space="preserve"><value>Update failed.</value></data>
+  <data name="UpdateInstalling" xml:space="preserve"><value>Downloading update…</value></data>
+  <data name="UpdateRestartRequired" xml:space="preserve"><value>A new version is installed. Restart the application.</value></data>
+  <data name="UpdateRuntimeRestartRequired" xml:space="preserve"><value>Restart required</value></data>
+  <data name="UpdateOfferedVersion" xml:space="preserve"><value>Available version</value></data>
+  <data name="UpdateRunningVersion" xml:space="preserve"><value>Current version</value></data>
+  <data name="UpdateCommittedVersion" xml:space="preserve"><value>Installed version</value></data>
+  <data name="InstallUpdateConfirmation" xml:space="preserve"><value>The update has been downloaded. Install now?</value></data>
+  <data name="InstallUpdateNow" xml:space="preserve"><value>Install now</value></data>
+  <data name="InstallUpdateLater" xml:space="preserve"><value>On exit</value></data>
+  <data name="ExitToRestart" xml:space="preserve"><value>Exit to restart</value></data>
+  <data name="ExportBackup" xml:space="preserve"><value>Export backup…</value></data>
+  <data name="ImportBackup" xml:space="preserve"><value>Import backup…</value></data>
+  <data name="BackupExportWarning" xml:space="preserve"><value>A backup includes user-entered exceptions, application and layout choices, and words learned from manual corrections. Keep it private. Automatic learning data, local runtime state, autostart and update consent are excluded.</value></data>
+  <data name="BackupImportWarning" xml:space="preserve"><value>Importing replaces included settings and words learned from manual corrections. Local runtime state, autostart, update consent and automatic learning data are preserved. Incompatible identifiers may be skipped; review warnings after import.</value></data>
+  <data name="BackupImported" xml:space="preserve"><value>Backup imported. Review any compatibility warnings.</value></data>
+  <data name="BackupExported" xml:space="preserve"><value>Backup exported.</value></data>
+  <data name="InvalidBackup" xml:space="preserve"><value>The backup is invalid. No imported changes were applied.</value></data>
+  <data name="UnsupportedBackup" xml:space="preserve"><value>This backup format is unsupported.</value></data>
+  <data name="ImportWarnings" xml:space="preserve"><value>Incompatible identifiers from backup</value></data>
+  <data name="BackupIdentifierAppProfile" xml:space="preserve"><value>Application profile</value></data>
+  <data name="BackupIdentifierActiveLayout" xml:space="preserve"><value>Active layout</value></data>
+  <data name="BackupIdentifierManualLayoutApplication" xml:space="preserve"><value>Layout override application</value></data>
+  <data name="BackupIdentifierManualLayout" xml:space="preserve"><value>Layout override</value></data>
+  <data name="BackupIdentifierRememberedLayoutApplication" xml:space="preserve"><value>Remembered layout application</value></data>
+  <data name="BackupIdentifierRememberedLayout" xml:space="preserve"><value>Remembered layout</value></data>
+  <data name="BackupIdentifierLearnedWordOriginApp" xml:space="preserve"><value>Learned word origin application</value></data>
+  <data name="Ready" xml:space="preserve"><value>Ready.</value></data>
+  <data name="Saved" xml:space="preserve"><value>Settings saved.</value></data>
+  <data name="SaveFailed" xml:space="preserve"><value>Changes may be applied in this session, but saving failed. Retry saving.</value></data>
+  <data name="RefreshFailed" xml:space="preserve"><value>Could not refresh settings. Reopen Settings to retry.</value></data>
+  <data name="OperationFailed" xml:space="preserve"><value>The operation could not be completed.</value></data>
+  <data name="OperationRejected" xml:space="preserve"><value>The operation was rejected.</value></data>
+  <data name="Busy" xml:space="preserve"><value>Wait for the current operation to finish.</value></data>
+  <data name="InvalidPreference" xml:space="preserve"><value>Choose a valid preference.</value></data>
+  <data name="Cancelled" xml:space="preserve"><value>Cancelled.</value></data>
+  <data name="RetrySave" xml:space="preserve"><value>Retry save</value></data>
+  <data name="Add" xml:space="preserve"><value>Add</value></data>
+  <data name="Remove" xml:space="preserve"><value>Remove</value></data>
+  <data name="RemoveAll" xml:space="preserve"><value>Remove all</value></data>
+  <data name="Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Confirm" xml:space="preserve"><value>Confirm</value></data>
+  <data name="Close" xml:space="preserve"><value>Close</value></data>
+  <data name="EmptyList" xml:space="preserve"><value>No entries yet.</value></data>
+  <data name="About" xml:space="preserve"><value>About</value></data>
+  <data name="Version" xml:space="preserve"><value>Version</value></data>
+  <data name="Exit" xml:space="preserve"><value>Quit application</value></data>
+  <data name="ShowSettings" xml:space="preserve"><value>Settings</value></data>
+  <data name="General" xml:space="preserve"><value>General</value></data>
+  <data name="PreferredLayouts" xml:space="preserve"><value>Preferred layouts</value></data>
+  <data name="StatisticsUnits" xml:space="preserve"><value>Count / estimated hours saved</value></data>
+  <data name="EntryCount" xml:space="preserve"><value>Entries</value></data>
+  <data name="LearningTitle" xml:space="preserve"><value>Dictionaries</value></data>
+  <data name="Learning" xml:space="preserve"><value>Personal learning</value></data>
+  <data name="LearningDescription" xml:space="preserve"><value>Learn from completed words and correction feedback. After an unwanted correction, press Ctrl+Z or delete and retype the original word. The personal dictionary stays on this device.</value></data>
+</root>

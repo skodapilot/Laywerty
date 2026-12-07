@@ -1,0 +1,23 @@
+# Результаты сборки .NET и тестирования
+[Bb]in/
+[Oo]bj/
+[Tt]est[Rr]esults/
+*.binlog
+
+# Файлы IDE и пользовательские настройки
+.vs/
+*.user
+*.suo
+
+# Сгенерированные словарные пакеты
+*.lwdpack
+/.idea
+
+# Локальные ключи подписи и внутренние материалы
+*.pem
+*.pfx
+*.key
+/AGENTS.md
+/docs/research/
+/docs/superpowers/
+/.superpowers/

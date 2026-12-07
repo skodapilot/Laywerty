@@ -1,0 +1,24 @@
+<Project Sdk="WixToolset.Sdk/7.0.0">
+  <PropertyGroup>
+    <AcceptEula>wix7</AcceptEula>
+    <OutputName>Laywerty</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <Cultures>ru-RU</Cultures>
+    <DefineConstants>ProductVersion=$(ProductVersion);ProductCode=$(ProductCode);ProductIcon=$(MSBuildThisFileDirectory)..\src\Laywerty\Assets\LayWerty.ico;LicenseRtf=$(LicenseRtf);ProductExeFileId=$(ProductExeFileId);DialogImage=$(DialogImage);DialogPanelImage=$(DialogPanelImage);BannerImage=$(BannerImage)</DefineConstants>
+    <SuppressValidation>false</SuppressValidation>
+    <!-- MSI допускает только установку для текущего пользователя; ICE91 предупреждает о per-machine сценарии. -->
+    <SuppressIces>ICE91</SuppressIces>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="7.0.1" />
+    <Compile Include="$(PayloadFragment)" />
+  </ItemGroup>
+  <Target Name="RequireReleaseInputs" BeforeTargets="CoreCompile">
+    <Error Condition="'$(ProductVersion)' == ''" Text="ProductVersion is required." />
+    <Error Condition="'$(ProductCode)' == ''" Text="ProductCode is required." />
+    <Error Condition="'$(PayloadFragment)' == '' Or !Exists('$(PayloadFragment)')" Text="A validated payload fragment is required." />
+    <Error Condition="'$(LicenseRtf)' == '' Or !Exists('$(LicenseRtf)')" Text="A release license is required." />
+    <Error Condition="'$(ProductExeFileId)' == ''" Text="The application file identifier is required." />
+    <Error Condition="'$(DialogImage)' == '' Or !Exists('$(DialogImage)') Or '$(DialogPanelImage)' == '' Or !Exists('$(DialogPanelImage)') Or '$(BannerImage)' == '' Or !Exists('$(BannerImage)')" Text="Installer artwork is required." />
+  </Target>
+</Project>

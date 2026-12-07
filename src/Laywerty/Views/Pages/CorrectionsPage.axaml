@@ -1,0 +1,68 @@
+<UserControl
+    x:Class="Laywerty.Views.Pages.CorrectionsPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Laywerty.Views"
+    Design.Height="544"
+    Design.Width="560">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,8,8" Spacing="16">
+            <Border Classes="group">
+                <StackPanel Spacing="8">
+                    <StackPanel>
+                        <ToggleSwitch
+                            Name="InstantCorrection"
+                            OffContent="Instant correction"
+                            OnContent="Instant correction"
+                            Tag="InstantCorrection" />
+                        <TextBlock
+                            Classes="secondary toggleDescription"
+                            Tag="InstantCorrectionDescription"
+                            Text="Correct a word before the space when automatic switching is enabled."
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel>
+                        <ToggleSwitch
+                            Name="TypoCorrection"
+                            OffContent="Typo correction"
+                            OnContent="Typo correction"
+                            Tag="TypoCorrection" />
+                        <TextBlock
+                            Classes="secondary toggleDescription"
+                            Tag="TypoCorrectionDescription"
+                            Text="Correct obvious typos after a space"
+                            TextWrapping="Wrap" />
+                        <TextBlock Name="TypoCorrectionAvailability"
+                            Classes="secondary toggleDescription"
+                            IsVisible="False"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel>
+                        <ToggleSwitch
+                            Name="SmartCase"
+                            OffContent="Smart case"
+                            OnContent="Smart case"
+                            Tag="SmartCase" />
+                        <TextBlock
+                            Classes="secondary toggleDescription"
+                            Tag="SmartCaseDescription"
+                            Text="Correct accidental capitalization and capitalize the first word of a sentence."
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel>
+                        <ToggleSwitch
+                            Name="Yoficator"
+                            OffContent="Restore ё"
+                            OnContent="Restore ё"
+                            Tag="Yoficator" />
+                        <TextBlock
+                            Classes="secondary toggleDescription"
+                            Tag="YoficatorDescription"
+                            Text="Restore the letter ё in supported Russian words."
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,63 @@
+<Window
+    x:Class="Laywerty.Views.DictionaryWindow"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Name="DictionaryDialog"
+    Title="Dictionary"
+    Width="560"
+    Height="400"
+    MinWidth="480"
+    MinHeight="320"
+    Classes="switcher"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner">
+    <Grid Margin="8" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+        <StackPanel Spacing="8">
+            <TextBlock
+                Name="Description"
+                Classes="secondary"
+                IsVisible="False"
+                TextWrapping="Wrap" />
+            <TextBlock Name="EntryCount" Classes="secondary" />
+        </StackPanel>
+        <Grid Grid.Row="1">
+            <TextBlock
+                Name="DictionaryEntriesEmpty"
+                Classes="secondary"
+                TextWrapping="Wrap" />
+            <ListBox
+                Name="DictionaryEntriesList"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                SelectionMode="Single" />
+        </Grid>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <WrapPanel ItemSpacing="8" LineSpacing="8">
+                <Button Name="DeleteWord" Content="Remove" />
+                <Button Name="ClearWords" Content="Remove all" />
+                <Button Name="RetrySave" Content="Retry save" IsVisible="False" />
+            </WrapPanel>
+            <Button Name="CloseDictionary" Grid.Column="1" Content="Close" VerticalAlignment="Bottom" />
+        </Grid>
+        <Border
+            Name="ConfirmationPanel"
+            Grid.RowSpan="3"
+            MaxWidth="440"
+            Margin="16"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Classes="group"
+            IsVisible="False"
+            Padding="16">
+            <StackPanel Spacing="12">
+                <TextBlock
+                    Name="ConfirmationText"
+                    AutomationProperties.LiveSetting="Assertive"
+                    TextWrapping="Wrap" />
+                <WrapPanel HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="8">
+                    <Button Name="Confirm" Classes="accent" Content="Confirm" />
+                    <Button Name="CancelConfirmation" Content="Cancel" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

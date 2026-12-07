@@ -1,0 +1,70 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="Laywerty"
+           Manufacturer="Laywerty"
+           Version="$(ProductVersion)"
+           ProductCode="$(ProductCode)"
+           UpgradeCode="E65E94ED-BC8F-41D8-BB26-0F3A810E95E5"
+           Language="1049"
+           InstallerVersion="500"
+           Scope="perUser"
+           Compressed="yes">
+    <MajorUpgrade Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="Уже установлена более новая версия Laywerty." />
+    <Property Id="WINDOWSBUILDNUMBER" Secure="yes">
+      <RegistrySearch Id="WindowsBuildNumberSearch" Root="HKLM"
+                      Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="Installed OR WINDOWSBUILDNUMBER &gt;= 26100"
+            Message="Требуется Windows 11 версии 24H2 или новее." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Icon Id="ApplicationIcon" SourceFile="$(ProductIcon)" />
+    <Property Id="ARPPRODUCTICON" Value="ApplicationIcon" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(LicenseRtf)" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(DialogImage)" />
+    <Binary Id="DialogPanelImage" SourceFile="$(DialogPanelImage)" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(BannerImage)" />
+    <WixVariable Id="WixUIInfoIco" Value="$(ProductIcon)" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Запустить Laywerty сейчас" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <CustomAction Id="LaunchLaywerty" FileRef="$(ProductExeFileId)"
+                  ExeCommand="" Execute="immediate" Return="asyncNoWait" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserPrograms" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Laywerty" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="B0632220-A3B6-40F7-8C2D-2298E2F1D965">
+        <Shortcut Id="StartMenuShortcut" Name="Laywerty"
+                  Target="[INSTALLFOLDER]Laywerty.exe" WorkingDirectory="INSTALLFOLDER"
+                  Icon="ApplicationIcon" />
+        <RegistryValue Root="HKCU" Key="Software\Laywerty\Installer" Name="StartMenuShortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="InstallationRegistration" Guid="36B40C4E-4120-4CEF-BD5F-14537B49764B">
+        <RegistryValue Root="HKCU" Key="Software\Laywerty\Installer" Name="InstallPath"
+                       Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\Laywerty\Installer" Name="Version"
+                       Type="string" Value="$(ProductVersion)" />
+        <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+        <RemoveFolder Id="RemoveUserProgramsIfEmpty" Directory="UserPrograms" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+    <Feature Id="Main" Title="Laywerty" Level="1" AllowAbsent="no" AllowAdvertise="no">
+      <ComponentRef Id="InstallationRegistration" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentGroupRef Id="ApplicationPayload" />
+    </Feature>
+    <ui:WixUI Id="WixUI_Minimal" />
+    <UI>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchLaywerty"
+               Order="1" Condition="NOT Installed AND WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1" />
+    </UI>
+  </Package>
+</Wix>

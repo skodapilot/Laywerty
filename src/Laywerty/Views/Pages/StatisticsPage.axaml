@@ -1,0 +1,70 @@
+<UserControl
+    x:Class="Laywerty.Views.Pages.StatisticsPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Design.Height="544"
+    Design.Width="560">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,8,8" Spacing="8">
+            <Border Classes="group">
+                <StackPanel Spacing="8">
+                    <TextBlock
+                        Classes="secondary"
+                        Tag="StatisticsUnits"
+                        Text="Count / estimated hours saved"
+                        TextWrapping="Wrap" />
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBlock
+                                Tag="AutoSwitchCount"
+                                Text="Automatic switches"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Name="AutoSwitchCountValue"
+                                Grid.Column="1"
+                                Text="0 / 0" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBlock
+                                Tag="TypoFixCount"
+                                Text="Typos corrected"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Name="TypoFixCountValue"
+                                Grid.Column="1"
+                                Text="0 / 0" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBlock
+                                Tag="ShiftSwitchCount"
+                                Text="Layout switches by hotkey"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Name="ShiftSwitchCountValue"
+                                Grid.Column="1"
+                                Text="0 / 0" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBlock
+                                Tag="ManualSwitchCount"
+                                Text="Manual conversions"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Name="ManualSwitchCountValue"
+                                Grid.Column="1"
+                                Text="0 / 0" />
+                        </Grid>
+                    </StackPanel>
+                    <TextBlock
+                        Name="FirstLaunchState"
+                        Classes="secondary"
+                        TextWrapping="Wrap" />
+                    <Button
+                        Name="ResetStatistics"
+                        Content="Reset statistics"
+                        Tag="ResetStatistics" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

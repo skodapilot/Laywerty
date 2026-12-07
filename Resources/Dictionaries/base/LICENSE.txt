@@ -1,0 +1,66 @@
+Baseline dictionary notices
+===========================
+
+The initial en_US.txt and ru_RU.txt files are copies of the dictionary
+files distributed with Qwerty Switcher, version 0.11.9, revision
+7c1e0f7662fc592b0b6cab8061275ee636694042:
+
+https://github.com/Sanexxxx777/QwertySwitcher/tree/7c1e0f7662fc592b0b6cab8061275ee636694042/Resources/Dictionaries
+
+Qwerty Switcher declares the following MIT license for its repository:
+
+MIT License
+
+Copyright (c) 2026 Aleksandr Shulgin
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Third-party dictionary data
+---------------------------
+
+The Russian dictionary in the upstream project includes words from
+FrequencyWords, by hermitdave and contributors, derived from the
+OpenSubtitles 2018 corpus. The upstream modification is recorded at:
+
+https://github.com/Sanexxxx777/QwertySwitcher/commit/611c83d180b042aa46a9d3406fa0705818faf169
+
+FrequencyWords source:
+https://github.com/hermitdave/FrequencyWords/tree/525f9b560de45753a5ea01069454e72e9aa541c6
+
+OpenSubtitles corpus: https://opus.nlpl.eu/OpenSubtitles2018.php
+
+FrequencyWords content is licensed under Creative Commons Attribution-
+ShareAlike 4.0 International (CC BY-SA 4.0):
+https://creativecommons.org/licenses/by-sa/4.0/
+https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+The original integration selected word forms from frequency lists, without
+including their frequency counts. Subsequent Laywerty dictionary changes
+are recorded in the project history. The FrequencyWords-derived material retains its
+CC BY-SA 4.0 terms, including the attribution and ShareAlike requirements.
+
+Most entries in en_US.txt also occur in the word list at
+https://github.com/dwyl/english-words/tree/20f5cc9b3f0ccc8ce45d814c532b7c2031bba31c
+which identifies Unlicense terms and third-party source material. The Moby
+Words II source, by Grady Ward, was placed in the public domain:
+https://www.gutenberg.org/ebooks/3201
+
+This comparison does not establish the provenance of every English entry
+or the original Russian base list. No additional copyright permissions
+are asserted on behalf of unidentified third-party authors.

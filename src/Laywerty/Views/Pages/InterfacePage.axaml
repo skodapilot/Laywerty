@@ -1,0 +1,33 @@
+<UserControl
+    x:Class="Laywerty.Views.Pages.InterfacePage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Design.Height="544"
+    Design.Width="560">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,8,8" Spacing="16">
+            <Border Classes="group">
+                <StackPanel Spacing="8">
+                    <TextBlock
+                        AutomationProperties.HeadingLevel="2"
+                        FontWeight="SemiBold"
+                        Tag="Theme"
+                        Text="Theme"
+                        TextWrapping="Wrap" />
+                    <ComboBox Name="ThemeChoice" HorizontalAlignment="Stretch" />
+                </StackPanel>
+            </Border>
+            <Border Classes="group">
+                <StackPanel Spacing="8">
+                    <TextBlock
+                        AutomationProperties.HeadingLevel="2"
+                        FontWeight="SemiBold"
+                        Tag="InterfaceLanguage"
+                        Text="Interface language"
+                        TextWrapping="Wrap" />
+                    <ComboBox Name="InterfaceLanguageChoice" HorizontalAlignment="Stretch" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

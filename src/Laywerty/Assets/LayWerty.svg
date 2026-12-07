@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -35 402 402" width="402" height="402"><title>LayWerty</title>
+<g stroke-linejoin="round">
+  <rect x="22" y="18" width="204" height="208" rx="48" fill="#081D39"/>
+  <rect x="37" y="33" width="174" height="160" rx="32" fill="#FFFFFF"/>
+  <path d="M60 68 H82 L101 125 L119 68 H138 L157 125 L176 68 H198 L169 154 H148 L129 99 L110 154 H89 Z" fill="#081D39"/>
+  <rect x="160" y="106" width="204" height="208" rx="48" fill="#081D39"/>
+  <rect x="175" y="121" width="174" height="160" rx="32" fill="#0875F5"/>
+  <path d="M219 155 H241 V222 H278 V155 H300 V222 H311 V260 H290 V243 H219 Z" fill="#FFFFFF"/>
+  <g fill="none" stroke-linecap="round" stroke-width="11">
+    <path d="M244 28 C284 28 309 48 320 82 M304 72 L320 82 L325 64" stroke="#0875F5"/>
+    <path d="M142 298 C111 298 84 285 64 252 M62 270 L64 252 L83 260" stroke="#081D39"/>
+  </g>
+</g></svg>
