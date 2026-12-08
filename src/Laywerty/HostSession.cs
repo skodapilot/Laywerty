@@ -96,9 +96,10 @@ internal sealed class HostSession
         {
             session.Presentation = await DesktopPresentation.StartAsync(application, model, platform.AppVersion,
                 session.FinishAsync, observeWindow: session.ObserveWindow, prepareToStop: session.PrepareToStop,
-                showSettingsOnStart: firstLaunch);
+                showSettingsOnStart: firstLaunch || owner.RecoveredLocalData || owner.HasSessionOnlyData || !owner.HasBaseDictionary);
             if (firstLaunch)
                 await session.Presentation.Commands.RunAsync(model.PersistHostChangesAsync);
+            model.NotifyStartupWarnings(owner);
         }
         catch
         {
@@ -114,10 +115,10 @@ internal sealed class HostSession
         if (updates.CanCheck)
             session.updateTimer.Start();
         session.PostRefresh();
-        session.backgroundInputAllowed = ArmsBackgroundInput(options.EnableSystemInput, elevated, interactive);
+        session.backgroundInputAllowed = owner.HasBaseDictionary && ArmsBackgroundInput(options.EnableSystemInput, elevated, interactive);
         if (session.backgroundInputAllowed)
             session.ArmBackgroundInput();
-        else if (options.EnableSystemInput)
+        else if (options.EnableSystemInput && owner.HasBaseDictionary)
             Console.Error.WriteLine("Laywerty: background input is off: the host does not run as a regular user.");
         return session;
     }

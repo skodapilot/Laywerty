@@ -3,10 +3,11 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:pages="using:Laywerty.Views.Pages"
+    xmlns:views="using:Laywerty.Views"
     xmlns:vm="using:Laywerty.ViewModels"
     Title="Laywerty"
-    Width="640"
-    Height="480"
+    Width="800"
+    Height="600"
     MinWidth="640"
     MinHeight="480"
     x:DataType="vm:SettingsViewModel"
@@ -24,24 +25,29 @@
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
     </Window.Resources>
+    <Window.Styles>
+        <Style Selector="Image#SettingsBackdrop">
+            <Setter Property="Opacity" Value="{DynamicResource SettingsBackdropOpacity}" />
+        </Style>
+        <Style Selector="Window.highContrast Image#SettingsBackdrop">
+            <Setter Property="Opacity" Value="0" />
+        </Style>
+    </Window.Styles>
     <Grid
-        Margin="8"
+        Name="SettingsLayout"
+        Margin="{StaticResource SettingsWindowPadding}"
         RowDefinitions="*,Auto"
         RowSpacing="8">
         <Image
             Name="SettingsBackdrop"
-            Grid.RowSpan="2"
             Width="270"
             HorizontalAlignment="Right"
             VerticalAlignment="Bottom"
             IsHitTestVisible="False"
-            Opacity="{DynamicResource SettingsBackdropOpacity}"
             RenderOptions.BitmapInterpolationMode="HighQuality"
             Source="avares://Laywerty/Assets/LayWertyBackdrop.png"
             Stretch="Uniform" />
-        <Grid
-            ColumnDefinitions="187,*"
-            ColumnSpacing="8">
+        <Grid ColumnDefinitions="187,*" ColumnSpacing="8">
             <ListBox
                 Name="Navigation"
                 AutoScrollToSelectedItem="True"
@@ -49,62 +55,87 @@
                 ScrollViewer.AllowAutoHide="False"
                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                 ScrollViewer.VerticalScrollBarVisibility="Auto"
-                SelectionMode="Single" />
-            <ContentControl
-                Name="PageContent"
+                SelectionMode="Single">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel />
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+            </ListBox>
+            <Grid
+                Name="PageLayout"
                 Grid.Column="1"
-                HorizontalContentAlignment="Stretch"
-                VerticalContentAlignment="Stretch">
-                <pages:GeneralPage />
-            </ContentControl>
+                RowDefinitions="Auto,*"
+                RowSpacing="12">
+                <views:BoundedSettingsScroll
+                    Name="HeadingScroll"
+                    RegionHeight="{Binding Bounds.Height, ElementName=PageLayout}"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+                    <Grid Margin="0,4,8,0" ColumnDefinitions="Auto,Auto,*">
+                        <Button
+                            Name="ParentBreadcrumb"
+                            MaxWidth="155"
+                            Classes="breadcrumb"
+                            FontSize="16"
+                            IsVisible="False">
+                            <TextBlock Name="ParentHeading" TextWrapping="Wrap" />
+                        </Button>
+                        <TextBlock
+                            Name="BreadcrumbChevron"
+                            Grid.Column="1"
+                            Margin="8,0"
+                            VerticalAlignment="Center"
+                            Classes="secondary"
+                            FontSize="22"
+                            IsVisible="False"
+                            Text="›" />
+                        <TextBlock
+                            Name="PageHeading"
+                            Grid.Column="2"
+                            VerticalAlignment="Center"
+                            AutomationProperties.HeadingLevel="1"
+                            Classes="pageTitle"
+                            Text="Overview"
+                            TextWrapping="Wrap" />
+                    </Grid>
+                </views:BoundedSettingsScroll>
+                <ContentControl
+                    Name="PageContent"
+                    Grid.Row="1"
+                    HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Stretch">
+                    <pages:GeneralPage />
+                </ContentControl>
+            </Grid>
         </Grid>
-        <Grid Grid.Row="1" ColumnDefinitions="187,*,Auto" ColumnSpacing="8">
-            <Button
-                Name="Exit"
-                Classes="navigation"
-                Content="Quit application"
-                IsVisible="False" />
-            <ProgressBar
-                Name="BusyProgress"
-                Grid.Column="1"
-                VerticalAlignment="Center"
-                IsIndeterminate="True"
-                IsVisible="False" />
-            <WrapPanel
-                Grid.Column="2"
-                MaxWidth="310"
-                VerticalAlignment="Center"
-                ItemSpacing="8"
-                LineSpacing="8">
+        <views:BoundedSettingsScroll
+            Name="FooterScroll"
+            RegionHeight="{Binding Bounds.Height, ElementName=SettingsLayout}"
+            Grid.Row="1"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto">
+            <Grid
+                ColumnDefinitions="187,*"
+                ColumnSpacing="8">
                 <Button
-                    Name="RetrySave"
-                    Content="Retry save"
-                    IsVisible="{CompiledBinding HasUnsavedChanges,
-                                                 Mode=OneWay}" />
-            </WrapPanel>
-        </Grid>
-        <Border
-            Name="ConfirmationPanel"
-            Grid.RowSpan="2"
-            MaxWidth="440"
-            Margin="16"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            Classes="group"
-            IsVisible="False"
-            Padding="16">
-            <StackPanel Spacing="12">
-                <ScrollViewer MaxHeight="110" HorizontalScrollBarVisibility="Disabled">
+                    Name="Exit"
+                    Classes="navigation"
+                    Content="Quit application"
+                    IsVisible="False" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                     <TextBlock
-                        Name="ConfirmationText"
-                        AutomationProperties.LiveSetting="Assertive"
-                        TextWrapping="Wrap" />
-                </ScrollViewer>
-                <WrapPanel HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="8">
-                    <Button Name="Confirm" Classes="accent" Content="Confirm" />
-                    <Button Name="CancelConfirmation" Content="Cancel" />
-                </WrapPanel>
-            </StackPanel>
-        </Border>
+                        Name="BusyStatus"
+                        AutomationProperties.LiveSetting="Polite"
+                        Classes="secondary"
+                        TextWrapping="Wrap"
+                        IsVisible="False" />
+                    <ProgressBar
+                        Name="BusyProgress"
+                        IsIndeterminate="True"
+                        IsVisible="False" />
+                </StackPanel>
+            </Grid>
+        </views:BoundedSettingsScroll>
     </Grid>
 </Window>

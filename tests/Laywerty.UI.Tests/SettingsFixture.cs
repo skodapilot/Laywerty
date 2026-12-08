@@ -39,10 +39,12 @@ internal sealed class SettingsFixture : ISettingsOwner, IApplicationServices, IS
     public IWordDictionary Dictionary { get; }
     public int SaveCount { get; private set; }
     public int MutationCount { get; private set; }
+    public int MutationAttemptCount { get; private set; }
     public int UpdateCalls { get; private set; }
     public int RefreshCalls { get; private set; }
     public int SnapshotReads { get; private set; }
     public bool RejectSave { get; set; }
+    public bool RejectMutation { get; set; }
     public bool RejectUpdate { get; set; }
     public bool ThrowUpdate { get; set; }
     public bool ThrowLayoutObservation { get; set; }
@@ -67,6 +69,8 @@ internal sealed class SettingsFixture : ISettingsOwner, IApplicationServices, IS
     public string? CommittedUpdateVersion { get; set; }
     public string? CommittedExecutablePath { get; set; }
     public bool IsAutoStartAvailable { get; set; }
+    public bool IsEnglishTypoCorrectionAvailable { get; set; }
+    public bool IsRussianTypoCorrectionAvailable { get; set; }
     public AutoStartRegistrationState AutoStartState { get; private set; } = AutoStartRegistrationState.Absent;
     public AutoStartRegistrationState GetAutoStartState() => IsAutoStartAvailable
         ? AutoStartState : AutoStartRegistrationState.Unavailable;
@@ -78,6 +82,10 @@ internal sealed class SettingsFixture : ISettingsOwner, IApplicationServices, IS
         return ValueTask.FromResult(true);
     }
     public bool CanPreviewSound { get; set; }
+    public ImmutableArray<SoundChoice> SoundChoices { get; set; } = [];
+    public string? PreviewedSound { get; private set; }
+    public int SoundPreviewCount { get; private set; }
+    public TaskCompletionSource<bool>? PendingSoundPreview { get; set; }
     public Version AppVersion { get; } = new(1, 0);
 
     public ImmutableArray<AvailableLayout> Layouts { get; set; } =
@@ -111,6 +119,34 @@ internal sealed class SettingsFixture : ISettingsOwner, IApplicationServices, IS
         LiveSettings.AutoLearned["ghbdtn"] = "привет";
     }
 
+    public void SeedLongLearning()
+    {
+        foreach (string word in "abcdefghi".SelectMany(suffix => new[] { $"clear{suffix}", $"hello{suffix}", $"novel{suffix}" }))
+        {
+            var corrected = new LayoutCandidate(word, Language.English);
+            var original = new LayoutCandidate("привет", Language.Russian);
+            Assert.Equal(RecordOutcome.Recorded, manual.RecordManualFix(corrected, original, DateTimeOffset.UnixEpoch));
+        }
+    }
+
+    public void SeedFilteredLearning()
+    {
+        var corrected = new LayoutCandidate("привет", Language.Russian);
+        var original = new LayoutCandidate("hello", Language.English);
+        Assert.Equal(RecordOutcome.Recorded, manual.RecordManualFix(corrected, original, DateTimeOffset.UnixEpoch));
+        corrected = new LayoutCandidate("pneumonoultramicroscopicsilicovolcanoconiosis", Language.English);
+        original = new LayoutCandidate("привет", Language.Russian);
+        Assert.Equal(RecordOutcome.Recorded, manual.RecordManualFix(corrected, original, DateTimeOffset.UnixEpoch));
+    }
+
+    public void ReplaceManualWord(string previous, string next)
+    {
+        manual.Unlearn(previous, Language.English);
+        var corrected = new LayoutCandidate(next, Language.English);
+        var original = new LayoutCandidate("привет", Language.Russian);
+        Assert.Equal(RecordOutcome.Recorded, manual.RecordManualFix(corrected, original, DateTimeOffset.UnixEpoch));
+    }
+
     public LearnedWordsStore LoadManual() => new(Store.Load(), Dictionary, Path.Combine(directory, "manual.json"));
     public PersonalFrequencyStore LoadPersonal() => new(Store.Load(), Dictionary, LoadManual(), Path.Combine(directory, "personal.json"));
 
@@ -118,6 +154,9 @@ internal sealed class SettingsFixture : ISettingsOwner, IApplicationServices, IS
 
     public ValueTask UpdateSettingsAsync(Action<SwitcherSettings> update) => ChangeAsync(() =>
     {
+        MutationAttemptCount++;
+        if (RejectMutation)
+            throw new IOException("private mutation failure");
         MutationCount++;
         update(LiveSettings);
         LiveSettings.Validate();
@@ -130,7 +169,9 @@ internal sealed class SettingsFixture : ISettingsOwner, IApplicationServices, IS
         return await ReadAsync(() =>
         {
             SnapshotReads++;
-            return new SettingsSnapshot(LiveSettings, manual, personal);
+            return new SettingsSnapshot(LiveSettings, manual, personal,
+                isEnglishTypoCorrectionAvailable: IsEnglishTypoCorrectionAvailable,
+                isRussianTypoCorrectionAvailable: IsRussianTypoCorrectionAvailable);
         });
     }
 
@@ -186,10 +227,22 @@ internal sealed class SettingsFixture : ISettingsOwner, IApplicationServices, IS
     public ValueTask<bool> InstallUpdateAsync()
     {
         UpdateCalls++;
-        return ValueTask.FromResult(!RejectUpdate);
+        if (RejectUpdate || !CanInstallUpdate)
+            return ValueTask.FromResult(false);
+        OfferedUpdateVersion = null;
+        UpdateOfferId = null;
+        CanCheckForUpdates = false;
+        CanInstallUpdate = false;
+        UpdateStatus = UpdateStatus.ReadyToInstall;
+        return ValueTask.FromResult(true);
     }
 
-    public ValueTask<bool> PreviewSoundAsync(string soundName) => ValueTask.FromResult(true);
+    public ValueTask<bool> PreviewSoundAsync(string soundName)
+    {
+        SoundPreviewCount++;
+        PreviewedSound = soundName;
+        return PendingSoundPreview is { } pending ? new ValueTask<bool>(pending.Task) : ValueTask.FromResult(true);
+    }
     public async ValueTask<ReadOnlyMemory<byte>?> ReadBackupAsync() => PendingBackupRead is { } pending
         ? await pending.Task : ImportBytes;
     public async ValueTask<bool> WriteBackupAsync(string json)

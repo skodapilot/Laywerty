@@ -43,7 +43,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     private long appliedRevision;
     private long savedRevision;
     private long saveAttempt;
-    private bool saveFailed;
+    private string? saveErrorKey;
     private bool ownerRefreshPending;
     private bool hostRefreshPending;
     private bool disposed;
@@ -67,7 +67,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public ImmutableArray<IncompatibleBackupIdentifier> ImportWarnings { get; private set; } = [];
     public bool IsAutoSwitchEnabled => owner.IsAutoSwitchEnabled;
     public bool IsBusy => activeCommands != 0;
-    public bool HasUnsavedChanges => saveFailed || appliedRevision != savedRevision;
+    public bool HasUnsavedChanges => saveErrorKey is not null || appliedRevision != savedRevision;
+    internal string? SaveError => saveErrorKey is { } key ? Strings.Get(key) : null;
     public bool IsBackgroundInputActive => platform.IsBackgroundInputActive;
     public bool IsElevatedHost => platform.IsElevatedHost;
     public bool CanCheckForUpdates => platform.CanCheckForUpdates;
@@ -87,32 +88,33 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         IsAutoSwitchEnabled ? "RuntimeActive" : "RuntimeManualOnly");
     public string BackgroundInputStatus => Strings.Get(IsBackgroundInputActive ?
         "BackgroundInputAvailable" : "BackgroundInputUnavailable");
-    public string UpdatesStatus
+    internal string? RunningUpdateVersion => platform.RunningUpdateVersion;
+    internal string UpdateStatusDetail => DescribeUpdates(includeRunningVersion: false);
+    public string UpdatesStatus => DescribeUpdates(includeRunningVersion: true);
+
+    private string DescribeUpdates(bool includeRunningVersion)
     {
-        get
+        string status = Strings.Get(platform.UpdateStatus switch
         {
-            string status = Strings.Get(platform.UpdateStatus switch
-            {
-                UpdateStatus.Ready => "UpdatesAvailable",
-                UpdateStatus.Available => "UpdateOfferAvailable",
-                UpdateStatus.Checking => "UpdateChecking",
-                UpdateStatus.NoNewerRelease => "UpdateNoNewerRelease",
-                UpdateStatus.Rejected => "UpdateRejected",
-                UpdateStatus.Failed => "UpdateFailed",
-                UpdateStatus.Installing => "UpdateInstalling",
-                UpdateStatus.Cancelled => "Cancelled",
-                UpdateStatus.RestartRequired => "UpdateRestartRequired",
-                UpdateStatus.ReadyToInstall => "UpdatePrepared",
-                _ => "UpdatesUnavailable"
-            });
-            if (platform.UpdateStatus == UpdateStatus.Available && platform.OfferedUpdateVersion is { } offered)
-                status = $"{Strings.Get("UpdateOfferedVersion")}: {offered}";
-            if (platform.RunningUpdateVersion is { } running)
-                status += $"\n{Strings.Get("UpdateRunningVersion")}: {running}";
-            if (UpdateRestartRequired && platform.CommittedUpdateVersion is { } committed)
-                status += $"\n{Strings.Get("UpdateCommittedVersion")}: {committed}";
-            return status;
-        }
+            UpdateStatus.Ready => "UpdatesAvailable",
+            UpdateStatus.Available => "UpdateOfferAvailable",
+            UpdateStatus.Checking => "UpdateChecking",
+            UpdateStatus.NoNewerRelease => "UpdateNoNewerRelease",
+            UpdateStatus.Rejected => "UpdateRejected",
+            UpdateStatus.Failed => "UpdateFailed",
+            UpdateStatus.Installing => "UpdateInstalling",
+            UpdateStatus.Cancelled => "Cancelled",
+            UpdateStatus.RestartRequired => "UpdateRestartRequired",
+            UpdateStatus.ReadyToInstall => "UpdatePrepared",
+            _ => "UpdatesUnavailable"
+        });
+        if (platform.UpdateStatus == UpdateStatus.Available && platform.OfferedUpdateVersion is { } offered)
+            status = $"{Strings.Get("UpdateOfferedVersion")}: {offered}";
+        if (includeRunningVersion && RunningUpdateVersion is { } running)
+            status += $"\n{Strings.Get("UpdateRunningVersion")}: {running}";
+        if (UpdateRestartRequired && platform.CommittedUpdateVersion is { } committed)
+            status += $"\n{Strings.Get("UpdateCommittedVersion")}: {committed}";
+        return status;
     }
     public string SoundStatus => Strings.Get(CanPreviewSound ? "SoundAvailable" : "SoundUnavailable");
     public string BackupExportWarning => Strings.Get("BackupExportWarning");
@@ -146,7 +148,17 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     }
 
     internal ValueTask<bool> StopAsync() =>
-        RunAsync(PersistAsync, refresh: true, success: null, allowWhileBusy: true);
+        RunAsync(() => PersistAsync(allowSessionOnly: true), refresh: true, success: null, allowWhileBusy: true);
+
+    internal void NotifyStartupWarnings(SettingsOwner localOwner)
+    {
+        if (localOwner.RecoveredLocalData)
+            SetMessage("LocalDataRecovered", isFailure: false);
+        if (localOwner.HasSessionOnlyData)
+            SetMessage("LocalDataSessionOnly", isFailure: true);
+        if (!localOwner.HasBaseDictionary)
+            SetMessage("BaseDictionaryUnavailable", isFailure: true);
+    }
 
     public ValueTask<bool> SetToggleAsync(SettingToggle toggle, bool enabled)
     {
@@ -205,6 +217,44 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         ? EditAsync(settings => settings.LayoutSoundName = soundName)
         : Reject("InvalidSound");
 
+    internal ValueTask<bool> SetSoundAndPreviewAsync(string soundName)
+    {
+        if (!SwitcherSettings.IsValidSoundName(soundName))
+            return Reject("InvalidSound");
+        if (Settings?.LayoutSoundName == soundName)
+            return ValueTask.FromResult(true);
+
+        return RunAsync(async () =>
+        {
+            await owner.UpdateSettingsAsync(settings => settings.LayoutSoundName = soundName);
+            MarkApplied();
+            string? failure = await PersistAsync();
+            if (failure is not null)
+                return failure;
+
+            string message = "Saved";
+            bool previewFailed = false;
+            if (CanPreviewSound)
+            {
+                // Ошибка прослушивания не отменяет уже сохранённый выбор.
+                try
+                {
+                    previewFailed = !await platform.PreviewSoundAsync(soundName);
+                    message = previewFailed ? "OperationRejected" :
+                        soundName == "None" ? "SoundPreviewSilent" : "SoundPreviewed";
+                }
+                catch (Exception)
+                {
+                    message = "OperationFailed";
+                    previewFailed = true;
+                }
+            }
+            if (!HasUnsavedChanges)
+                SetMessage(message, previewFailed);
+            return null;
+        }, refresh: true, success: null);
+    }
+
     public ValueTask<bool> PreviewSoundAsync(string soundName)
     {
         if (!SwitcherSettings.IsValidSoundName(soundName))
@@ -260,7 +310,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public ValueTask<bool> ResetStatisticsAsync() => EditAsync(settings => settings.Statistics.ResetAll());
 
-    public ValueTask<bool> SaveAsync() => RunAsync(PersistAsync, refresh: true);
+    public ValueTask<bool> SaveAsync() => RunAsync(() => PersistAsync(), refresh: true);
 
     public ValueTask<bool> ExportBackupAsync(bool confirmed) => !confirmed ? Reject("Cancelled") : RunAsync(async () =>
     {
@@ -374,16 +424,27 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         Notify(nameof(HasUnsavedChanges));
     }
 
-    private async ValueTask<string?> PersistAsync()
+    private async ValueTask<string?> PersistAsync(bool allowSessionOnly = false)
     {
         long attempt = ++saveAttempt;
         long revision = appliedRevision;
         try
         {
-            await owner.SaveAsync();
+            if (owner is SettingsOwner { HasSessionOnlyData: true } localOwner)
+            {
+                await localOwner.SaveAvailableAsync();
+                if (!allowSessionOnly)
+                {
+                    saveErrorKey = "LocalDataSessionOnly";
+                    Notify(nameof(HasUnsavedChanges));
+                    return "LocalDataSessionOnly";
+                }
+            }
+            else
+                await owner.SaveAsync();
             savedRevision = Math.Max(savedRevision, revision);
             if (attempt == saveAttempt)
-                saveFailed = false;
+                saveErrorKey = null;
             Notify(nameof(HasUnsavedChanges));
             return null;
         }
@@ -392,7 +453,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             // Отдельные хранилища не являются транзакцией. Мутация в памяти остаётся применённой;
             // предлагается попытка повтора вместо её воспроизведения.
             if (attempt == saveAttempt)
-                saveFailed = true;
+                saveErrorKey = "SaveFailed";
             Notify(nameof(HasUnsavedChanges));
             return "SaveFailed";
         }

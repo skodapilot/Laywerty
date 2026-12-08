@@ -2,68 +2,80 @@
     x:Class="Laywerty.Views.Pages.StatisticsPage"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Design.Height="544"
+    xmlns:views="using:Laywerty.Views"
     Design.Width="560">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="0,0,8,8" Spacing="8">
-            <Border Classes="group">
+        <StackPanel Margin="{StaticResource SettingsPagePadding}" Spacing="{StaticResource SettingGroupSpacing}">
+            <Border Classes="group settingCard">
                 <StackPanel Spacing="8">
-                    <TextBlock
-                        Classes="secondary"
-                        Tag="StatisticsUnits"
-                        Text="Count / estimated hours saved"
-                        TextWrapping="Wrap" />
-                    <StackPanel Spacing="8">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <TextBlock
-                                Tag="AutoSwitchCount"
-                                Text="Automatic switches"
-                                TextWrapping="Wrap" />
-                            <TextBlock
-                                Name="AutoSwitchCountValue"
-                                Grid.Column="1"
-                                Text="0 / 0" />
-                        </Grid>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <TextBlock
-                                Tag="TypoFixCount"
-                                Text="Typos corrected"
-                                TextWrapping="Wrap" />
-                            <TextBlock
-                                Name="TypoFixCountValue"
-                                Grid.Column="1"
-                                Text="0 / 0" />
-                        </Grid>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <TextBlock
-                                Tag="ShiftSwitchCount"
-                                Text="Layout switches by hotkey"
-                                TextWrapping="Wrap" />
-                            <TextBlock
-                                Name="ShiftSwitchCountValue"
-                                Grid.Column="1"
-                                Text="0 / 0" />
-                        </Grid>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <TextBlock
-                                Tag="ManualSwitchCount"
-                                Text="Manual conversions"
-                                TextWrapping="Wrap" />
-                            <TextBlock
-                                Name="ManualSwitchCountValue"
-                                Grid.Column="1"
-                                Text="0 / 0" />
-                        </Grid>
-                    </StackPanel>
-                    <TextBlock
-                        Name="FirstLaunchState"
-                        Classes="secondary"
-                        TextWrapping="Wrap" />
-                    <Button
-                        Name="ResetStatistics"
-                        Content="Reset statistics"
-                        Tag="ResetStatistics" />
+                    <TextBlock Classes="sectionTitle" Tag="StatisticsSummary" Text="Summary" />
+                    <views:SettingRow>
+                        <TextBlock Classes="settingTitle" Tag="StatisticsEvents" Text="Events" />
+                        <TextBlock Name="TotalEventsValue" Grid.Column="1" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </views:SettingRow>
+                    <views:SettingRow>
+                        <TextBlock Classes="settingTitle" Tag="EstimatedHours" Text="Estimated hours saved" />
+                        <TextBlock Name="TotalHoursValue" Grid.Column="1" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </views:SettingRow>
+                    <TextBlock Classes="secondary" Tag="StatisticsEstimateDescription" Text="Upper estimate of time saved." />
+                    <TextBlock Name="FirstLaunchState" Classes="secondary" />
                 </StackPanel>
+            </Border>
+            <TextBlock Classes="sectionTitle" Tag="StatisticsDetails" Text="By event type" Margin="{StaticResource SectionHeadingMargin}" />
+            <Border Classes="group settingCard">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="settingTitle" FontWeight="SemiBold" Tag="AutoSwitchCount" Text="Automatic switches" />
+                    <views:SettingRow>
+                        <TextBlock Classes="secondary" Tag="StatisticsEvents" Text="Events" />
+                        <TextBlock Name="AutoSwitchCountValue" Grid.Column="1" TextWrapping="Wrap" />
+                    </views:SettingRow>
+                    <views:SettingRow>
+                        <TextBlock Classes="secondary" Tag="EstimatedHours" Text="Estimated hours saved" />
+                        <TextBlock Name="AutoSwitchCountHours" Grid.Column="1" TextWrapping="Wrap" />
+                    </views:SettingRow>
+                </StackPanel>
+            </Border>
+            <Border Classes="group settingCard">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="settingTitle" FontWeight="SemiBold" Tag="TypoFixCount" Text="Typos corrected" />
+                    <views:SettingRow>
+                        <TextBlock Classes="secondary" Tag="StatisticsEvents" Text="Events" />
+                        <TextBlock Name="TypoFixCountValue" Grid.Column="1" TextWrapping="Wrap" />
+                    </views:SettingRow>
+                    <views:SettingRow>
+                        <TextBlock Classes="secondary" Tag="EstimatedHours" Text="Estimated hours saved" />
+                        <TextBlock Name="TypoFixCountHours" Grid.Column="1" TextWrapping="Wrap" />
+                    </views:SettingRow>
+                </StackPanel>
+            </Border>
+            <Border Classes="group settingCard">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="settingTitle" FontWeight="SemiBold" Tag="ShiftSwitchCount" Text="Layout switches by hotkey" />
+                    <views:SettingRow>
+                        <TextBlock Classes="secondary" Tag="StatisticsEvents" Text="Events" />
+                        <TextBlock Name="ShiftSwitchCountValue" Grid.Column="1" TextWrapping="Wrap" />
+                    </views:SettingRow>
+                    <views:SettingRow>
+                        <TextBlock Classes="secondary" Tag="EstimatedHours" Text="Estimated hours saved" />
+                        <TextBlock Name="ShiftSwitchCountHours" Grid.Column="1" TextWrapping="Wrap" />
+                    </views:SettingRow>
+                </StackPanel>
+            </Border>
+            <Border Classes="group settingCard">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="settingTitle" FontWeight="SemiBold" Tag="ManualSwitchCount" Text="Manual conversions" />
+                    <views:SettingRow>
+                        <TextBlock Classes="secondary" Tag="StatisticsEvents" Text="Events" />
+                        <TextBlock Name="ManualSwitchCountValue" Grid.Column="1" TextWrapping="Wrap" />
+                    </views:SettingRow>
+                    <views:SettingRow>
+                        <TextBlock Classes="secondary" Tag="EstimatedHours" Text="Estimated hours saved" />
+                        <TextBlock Name="ManualSwitchCountHours" Grid.Column="1" TextWrapping="Wrap" />
+                    </views:SettingRow>
+                </StackPanel>
+            </Border>
+            <Border Classes="group settingCard">
+                <Button Classes="settingAction" Name="ResetStatistics" Content="Reset statistics" Tag="ResetStatistics" />
             </Border>
         </StackPanel>
     </ScrollViewer>

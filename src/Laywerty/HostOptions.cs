@@ -11,7 +11,7 @@ internal sealed class HostOptions
     private readonly HostPath dictionaries;
 
     private HostOptions(HostPath data, HostPath dictionaries, CultureInfo culture, bool isIsolated,
-        bool enableSystemInput, bool usesStandardDictionaryLocation)
+        bool enableSystemInput, bool usesStandardDictionaryLocation, string? packagedDictionaryDirectory)
     {
         this.data = data;
         this.dictionaries = dictionaries;
@@ -19,6 +19,7 @@ internal sealed class HostOptions
         IsIsolated = isIsolated;
         EnableSystemInput = enableSystemInput;
         UsesStandardDictionaryLocation = usesStandardDictionaryLocation;
+        PackagedDictionaryDirectory = packagedDictionaryDirectory;
     }
 
     public string DataDirectory => data.FullPath;
@@ -26,6 +27,7 @@ internal sealed class HostOptions
     public CultureInfo Culture { get; }
     public bool IsIsolated { get; }
     public bool UsesStandardDictionaryLocation { get; }
+    public string? PackagedDictionaryDirectory { get; }
 
     /// <summary>Системный фоновый ввод: включен, если не указан --no-system-input; когда оба переключателя
     /// заданы, побеждает последний.</summary>
@@ -123,7 +125,7 @@ internal sealed class HostOptions
             (packaged && installed || string.Equals(checkedDictionaries.FullPath,
                 Path.Combine(checkedData.FullPath, "Dictionaries"), StringComparison.OrdinalIgnoreCase));
         return new(checkedData, checkedDictionaries, culture ?? CultureInfo.CurrentUICulture, isolated,
-            enableSystemInput, standardLocation);
+            enableSystemInput, standardLocation, packagedDictionaries);
     }
 
     public void VerifyDirectories()

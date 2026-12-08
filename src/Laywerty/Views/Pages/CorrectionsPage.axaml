@@ -3,65 +3,63 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:views="using:Laywerty.Views"
-    Design.Height="544"
     Design.Width="560">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="0,0,8,8" Spacing="16">
-            <Border Classes="group">
-                <StackPanel Spacing="8">
-                    <StackPanel>
-                        <ToggleSwitch
-                            Name="InstantCorrection"
-                            OffContent="Instant correction"
-                            OnContent="Instant correction"
-                            Tag="InstantCorrection" />
-                        <TextBlock
-                            Classes="secondary toggleDescription"
-                            Tag="InstantCorrectionDescription"
-                            Text="Correct a word before the space when automatic switching is enabled."
-                            TextWrapping="Wrap" />
+        <StackPanel Margin="{StaticResource SettingsPagePadding}" Spacing="{StaticResource SettingGroupSpacing}">
+            <TextBlock Classes="sectionTitle" Tag="LayoutCorrections" AutomationProperties.HeadingLevel="2"
+                       Text="Keyboard layout" />
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Classes="settingTitle" Tag="InstantCorrection" Text="Instant correction" />
+                        <TextBlock Classes="secondary settingDescription" Tag="InstantCorrectionDescription"
+                                    Text="Correct the layout before a space, e.g. ghbdtn → привет." />
+                        <TextBlock Name="InstantCorrectionAvailability" Classes="secondary settingDescription statusWarning"
+                                   Tag="InstantCorrectionRequiresAutoSwitch" IsVisible="False"
+                                   Text="Enable automatic switching to use instant correction." />
                     </StackPanel>
-                    <StackPanel>
-                        <ToggleSwitch
-                            Name="TypoCorrection"
-                            OffContent="Typo correction"
-                            OnContent="Typo correction"
-                            Tag="TypoCorrection" />
-                        <TextBlock
-                            Classes="secondary toggleDescription"
-                            Tag="TypoCorrectionDescription"
-                            Text="Correct obvious typos after a space"
-                            TextWrapping="Wrap" />
-                        <TextBlock Name="TypoCorrectionAvailability"
-                            Classes="secondary toggleDescription"
-                            IsVisible="False"
-                            TextWrapping="Wrap" />
+                    <ToggleSwitch Name="InstantCorrection" Grid.Column="1" Classes="settingControl" Tag="InstantCorrection" />
+                </views:SettingRow>
+            </Border>
+            <TextBlock Classes="sectionTitle" Margin="{StaticResource SectionHeadingMargin}" Tag="SpellingCorrections"
+                       AutomationProperties.HeadingLevel="2" Text="Spelling" />
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Classes="settingTitle" Tag="TypoCorrection" Text="Typo correction" />
+                        <TextBlock Classes="secondary settingDescription" Tag="TypoCorrectionDescription"
+                                   Text="Correct obvious typos after a space, e.g. teh → the." />
+                        <TextBlock Name="EnglishTypoCorrectionAvailability" Classes="secondary settingDescription statusWarning"
+                                   Tag="TypoCorrectionUnavailableEnglish" IsVisible="False"
+                                   Text="English spelling dictionary unavailable. English typo correction cannot run." />
+                        <TextBlock Name="RussianTypoCorrectionAvailability" Classes="secondary settingDescription statusWarning"
+                                   Tag="TypoCorrectionUnavailableRussian" IsVisible="False"
+                                   Text="Russian spelling dictionary unavailable. Russian typo correction cannot run." />
                     </StackPanel>
-                    <StackPanel>
-                        <ToggleSwitch
-                            Name="SmartCase"
-                            OffContent="Smart case"
-                            OnContent="Smart case"
-                            Tag="SmartCase" />
-                        <TextBlock
-                            Classes="secondary toggleDescription"
-                            Tag="SmartCaseDescription"
-                            Text="Correct accidental capitalization and capitalize the first word of a sentence."
-                            TextWrapping="Wrap" />
+                    <ToggleSwitch Name="TypoCorrection" Grid.Column="1" Classes="settingControl" Tag="TypoCorrection" />
+                </views:SettingRow>
+            </Border>
+            <TextBlock Classes="sectionTitle" Margin="{StaticResource SectionHeadingMargin}" Tag="TextCorrections"
+                       AutomationProperties.HeadingLevel="2" Text="Case and ё" />
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Classes="settingTitle" Tag="SmartCase" Text="Smart case" />
+                        <TextBlock Classes="secondary settingDescription" Tag="SmartCaseDescription"
+                                   Text="Correct accidental capitalization (HEllo → Hello) and capitalize the first word of a sentence." />
                     </StackPanel>
-                    <StackPanel>
-                        <ToggleSwitch
-                            Name="Yoficator"
-                            OffContent="Restore ё"
-                            OnContent="Restore ё"
-                            Tag="Yoficator" />
-                        <TextBlock
-                            Classes="secondary toggleDescription"
-                            Tag="YoficatorDescription"
-                            Text="Restore the letter ё in supported Russian words."
-                            TextWrapping="Wrap" />
+                    <ToggleSwitch Name="SmartCase" Grid.Column="1" Classes="settingControl" Tag="SmartCase" />
+                </views:SettingRow>
+            </Border>
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Classes="settingTitle" Tag="Yoficator" Text="Restore ё" />
+                        <TextBlock Classes="secondary settingDescription" Tag="YoficatorDescription"
+                                   Text="Restore the letter ё in known Russian words: елка → ёлка." />
                     </StackPanel>
-                </StackPanel>
+                    <ToggleSwitch Name="Yoficator" Grid.Column="1" Classes="settingControl" Tag="Yoficator" />
+                </views:SettingRow>
             </Border>
         </StackPanel>
     </ScrollViewer>

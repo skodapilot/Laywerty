@@ -22,8 +22,11 @@ public class LocalizationTests
         Assert.All(englishKeys, entry => Assert.False(string.IsNullOrWhiteSpace(entry.Value)));
         Assert.All(russianKeys, entry => Assert.False(string.IsNullOrWhiteSpace(entry.Value)));
         foreach (string key in new[] { "SettingsTitle", "AutoSwitch",
-                     "InstantCorrection", "LearningTitle", "PersonalWords", "VocabularyManualSource",
-                     "VocabularyAutomaticSource", "GameDenials",
+                     "InstantCorrection", "InstantCorrectionRequiresAutoSwitch", "LayoutCorrections",
+                     "SpellingCorrections", "TextCorrections", "LearningLocalStorage", "LearningTitle",
+                     "PersonalWords", "VocabularyManualSource",
+                      "VocabularyAutomaticSource", "GameDenials", "ListSearch", "ListCount", "ListNoResults",
+                      "DictionaryLanguage", "AllDictionaryLanguages", "ChooseGameApplication", "ApplicationPickerFailed",
                      "BackupImportWarning", "UpdatesUnavailable", "BackgroundInputUnavailable",
                      "BackgroundInputAvailable", "RuntimeInactive", "ElevatedHostTitle", "ElevatedHostWarning",
                      "SaveFailed", "InvalidLayout", "AutoStart", "UpdatesAutoCheck", "UpdatesAutoInstall",
@@ -49,8 +52,10 @@ public class LocalizationTests
         var russian = new UiStrings(CultureInfo.GetCultureInfo("ru"));
         Assert.Equal("Typo correction", english.Get("TypoCorrection"));
         Assert.Equal("Исправление опечаток", russian.Get("TypoCorrection"));
-        Assert.Equal("Correct obvious typos after a space", english.Get("TypoCorrectionDescription"));
-        Assert.Equal("Исправлять очевидные опечатки после пробела", russian.Get("TypoCorrectionDescription"));
+        Assert.Equal("Correct obvious typos after a space, e.g. teh → the.",
+            english.Get("TypoCorrectionDescription"));
+        Assert.Equal("Исправлять очевидные опечатки после пробела, например првиет → привет.",
+            russian.Get("TypoCorrectionDescription"));
         Assert.NotEqual(english.Get("TypoCorrectionUnavailableEnglish"), russian.Get("TypoCorrectionUnavailableEnglish"));
         Assert.NotEqual(english.Get("TypoCorrectionUnavailableRussian"), russian.Get("TypoCorrectionUnavailableRussian"));
     }
@@ -62,7 +67,7 @@ public class LocalizationTests
         await fixture.Model.RefreshAsync();
         fixture.RejectSave = true;
         Assert.False(await fixture.Model.SetToggleAsync(SettingToggle.SmartCase, true));
-        Assert.Equal("Изменения могли примениться в этом сеансе, но сохранить их не удалось. Повторите сохранение.",
+        Assert.Equal("Не удалось сохранить изменения. Повторите сохранение через меню значка в трее.",
             fixture.Model.Message);
         Assert.DoesNotContain("private", fixture.Model.Message);
         Assert.False(await fixture.Model.SetGameDeniedAsync("private\nid", true));

@@ -7,15 +7,40 @@
         <ResourceDictionary>
             <FontFamily x:Key="ContentControlThemeFontFamily">avares://Laywerty/Assets/Fonts#Inter, $Default</FontFamily>
             <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
+            <CornerRadius x:Key="SettingsCardCornerRadius">8</CornerRadius>
+            <x:Double x:Key="PageHeadingSize">28</x:Double>
+            <x:Double x:Key="SectionHeadingSize">18</x:Double>
+            <x:Double x:Key="SettingTitleSize">14</x:Double>
+            <x:Double x:Key="SettingDescriptionSize">13</x:Double>
+            <x:Double x:Key="SettingCardMinHeight">64</x:Double>
+            <Thickness x:Key="SettingsWindowPadding">16</Thickness>
+            <Thickness x:Key="SettingCardPadding">16,12</Thickness>
+            <Thickness x:Key="SettingsPagePadding">0,0,8,8</Thickness>
+            <Thickness x:Key="SectionHeadingMargin">0,18,0,0</Thickness>
+            <x:Double x:Key="SettingGroupSpacing">6</x:Double>
             <StaticResource x:Key="OverlayCornerRadius" ResourceKey="ControlCornerRadius" />
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="StatusWarningBrush">#9C5B00</SolidColorBrush>
                     <SolidColorBrush x:Key="DisabledCardBorderBrush">#1A000000</SolidColorBrush>
+                    <SolidColorBrush x:Key="SettingsCardBackgroundBrush">#FAFAFA</SolidColorBrush>
+                    <SolidColorBrush x:Key="SettingsCardBorderBrush">#18000000</SolidColorBrush>
+                    <SolidColorBrush x:Key="OverviewActiveBrush">#197A36</SolidColorBrush>
+                    <SolidColorBrush x:Key="SettingSecondaryBrush">#595959</SolidColorBrush>
+                    <SolidColorBrush x:Key="SettingControlBorderBrush">#767676</SolidColorBrush>
+                    <SolidColorBrush x:Key="SettingsFocusBrush">#000000</SolidColorBrush>
+                    <SolidColorBrush x:Key="SettingsFocusInnerBrush">#FFFFFF</SolidColorBrush>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
                     <SolidColorBrush x:Key="StatusWarningBrush">#FF9F0A</SolidColorBrush>
                     <SolidColorBrush x:Key="DisabledCardBorderBrush">#1AFFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="SettingsCardBackgroundBrush">#292929</SolidColorBrush>
+                    <SolidColorBrush x:Key="SettingsCardBorderBrush">#18FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="OverviewActiveBrush">#30D158</SolidColorBrush>
+                    <SolidColorBrush x:Key="SettingSecondaryBrush">#CCCCCC</SolidColorBrush>
+                    <SolidColorBrush x:Key="SettingControlBorderBrush">#888888</SolidColorBrush>
+                    <SolidColorBrush x:Key="SettingsFocusBrush">#FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="SettingsFocusInnerBrush">#000000</SolidColorBrush>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
@@ -29,6 +54,32 @@
             <Setter Property="FontSize" Value="14" />
             <Setter Property="Background" Value="{DynamicResource SystemControlPageBackgroundChromeLowBrush}" />
         </Style>
+        <Style Selector="Window.switcher.highContrast">
+            <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+        </Style>
+        <Style Selector="Window.highContrast Button.navigation, Window.highContrast Button.settingLink">
+            <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+        </Style>
+        <Style Selector="Window.highContrast TextBox">
+            <Setter Property="SelectionForegroundBrush" Value="{DynamicResource ContrastSelectedTextBrush}" />
+        </Style>
+        <Style Selector="Window.highContrast ComboBox">
+            <Setter Property="BorderBrush" Value="{DynamicResource ComboBoxBorderBrush}" />
+        </Style>
+        <Style Selector="Window.highContrast SelectableTextBlock">
+            <Setter Property="SelectionForegroundBrush" Value="{DynamicResource ContrastSelectedTextBrush}" />
+        </Style>
+        <Style Selector="Window.switcher :is(Button), Window.switcher ToggleSwitch, Window.switcher ComboBox, Window.switcher TextBox, Window.switcher ListBoxItem">
+            <Setter Property="FocusAdorner">
+                <Template>
+                    <Border Name="SettingsFocusOutline" BorderBrush="{DynamicResource SettingsFocusBrush}"
+                            CornerRadius="4" BorderThickness="2" IsHitTestVisible="False">
+                        <Border Name="SettingsFocusInner" BorderBrush="{DynamicResource SettingsFocusInnerBrush}"
+                                CornerRadius="2" BorderThickness="1" />
+                    </Border>
+                </Template>
+            </Setter>
+        </Style>
         <Style Selector=":is(TemplatedControl)">
             <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
         </Style>
@@ -38,28 +89,94 @@
         <Style Selector=":is(Window) /template/ Border">
             <Setter Property="CornerRadius" Value="0" />
         </Style>
-        <Style Selector="ToggleSwitch:checked /template/ Border#OuterBorder, ToggleSwitch:unchecked /template/ Border#OuterBorder, ToggleSwitch:checked /template/ Border#SwitchKnobBounds, ToggleSwitch:unchecked /template/ Border#SwitchKnobBounds">
-            <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+        <Style Selector="TextBlock.pageTitle">
+            <Setter Property="FontSize" Value="{StaticResource PageHeadingSize}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style Selector="TextBlock.sectionTitle">
-            <Setter Property="FontSize" Value="18" />
+            <Setter Property="FontSize" Value="{StaticResource SectionHeadingSize}" />
             <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
-        <Style Selector="TextBlock.secondary">
-            <Setter Property="FontSize" Value="13" />
+        <Style Selector="Button.breadcrumb">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FontSize" Value="22" />
             <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseMediumHighBrush}" />
         </Style>
-        <Style Selector="TextBlock.toggleDescription">
-            <Setter Property="Margin" Value="52,0,0,0" />
-            <Setter Property="FontSize" Value="12" />
+        <Style Selector="TextBlock.secondary">
+            <Setter Property="FontSize" Value="{StaticResource SettingDescriptionSize}" />
+            <Setter Property="Foreground" Value="{DynamicResource SettingSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style Selector="Border.group">
             <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="8,8" />
+            <Setter Property="CornerRadius" Value="{StaticResource SettingsCardCornerRadius}" />
         </Style>
-        <Style Selector="Border.group:disabled">
+        <Style Selector="Border.settingCard">
+            <Setter Property="MinHeight" Value="{StaticResource SettingCardMinHeight}" />
+            <Setter Property="Padding" Value="{StaticResource SettingCardPadding}" />
+            <Setter Property="Background" Value="{DynamicResource SettingsCardBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SettingsCardBorderBrush}" />
+            <Setter Property="CornerRadius" Value="{StaticResource SettingsCardCornerRadius}" />
+        </Style>
+        <Style Selector="StackPanel.settingText">
+            <Setter Property="Spacing" Value="4" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.settingTitle">
+            <Setter Property="FontSize" Value="{StaticResource SettingTitleSize}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.settingDescription">
+            <Setter Property="FontSize" Value="{StaticResource SettingDescriptionSize}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Foreground" Value="{DynamicResource SettingSecondaryBrush}" />
+        </Style>
+        <Style Selector="ToggleSwitch.settingControl">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="ComboBox.settingControl, TextBox.settingControl">
+            <Setter Property="Width" Value="156" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+        <Style Selector="Window.switcher ComboBox, Window.switcher TextBox">
+            <Setter Property="BorderBrush" Value="{DynamicResource SettingControlBorderBrush}" />
+        </Style>
+        <Style Selector="Button.settingLink">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="MinHeight" Value="{StaticResource SettingCardMinHeight}" />
+            <Setter Property="Padding" Value="{StaticResource SettingCardPadding}" />
+            <Setter Property="Background" Value="{DynamicResource SettingsCardBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SettingsCardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource SettingsCardCornerRadius}" />
+        </Style>
+        <Style Selector="Button.settingAction">
+            <Setter Property="ContentTemplate">
+                <DataTemplate x:DataType="x:String">
+                    <AccessText Text="{Binding}" TextWrapping="Wrap" />
+                </DataTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.settingLink:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SystemControlHighlightListLowBrush}" />
+        </Style>
+        <Style Selector="Window.highContrast Button.settingLink:pointerover TextBlock, Window.highContrast Button.settingLink:pressed TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SystemControlHighlightAltBaseHighBrush}" />
+        </Style>
+        <Style Selector="Border.group:disabled, Border.group.unavailable">
             <Setter Property="Background" Value="{DynamicResource SystemControlPageBackgroundChromeLowBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource DisabledCardBorderBrush}" />
         </Style>
@@ -105,7 +222,6 @@
                 <DataTemplate x:DataType="notifications:INotification">
                     <TextBlock
                         Margin="12"
-                        MaxHeight="80"
                         Text="{CompiledBinding Message}"
                         TextWrapping="Wrap" />
                 </DataTemplate>

@@ -2,8 +2,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
-using Avalonia.Automation.Peers;
-using Avalonia.Automation.Provider;
 using Avalonia.VisualTree;
 using System.Diagnostics;
 using System.Collections.Concurrent;
@@ -256,6 +254,7 @@ internal static class Program
         await CaptureAsync(presentation.CurrentSettingsWindow!, output, prefix + "-settings");
         Assert.True(await presentation.Commands.RunAsync(() => model.SetToggleAsync(SettingToggle.UpdatesAutoCheck, true)));
         await VerifyPreviewAsync(host, store, sounds);
+        await CaptureAsync(presentation.CurrentSettingsWindow!, output, prefix + "-sounds");
         for (int i = 0; i < 3; i++)
         {
             presentation.CurrentSettingsWindow!.Close();
@@ -264,6 +263,7 @@ internal static class Program
             await SettleAsync();
             Assert.Same(model, presentation.Commands.Model);
         }
+        await AssertCuesAsync(host, sounds, 1, "SystemAsterisk");
         Assert.True(store.Load().UpdatesAutoCheck);
         presentation.CurrentSettingsWindow!.NavigateTo(Laywerty.Views.SettingsPage.Updates);
         await CaptureAsync(presentation.CurrentSettingsWindow!, output, prefix + "-updates");
@@ -312,27 +312,25 @@ internal static class Program
         await SettleAsync();
         var picker = window.GetVisualDescendants().OfType<ComboBox>().Single(control => control.Name == "LayoutSoundName");
         Assert.Contains("OldSound", picker.SelectedItem!.ToString());
-        var preview = window.GetVisualDescendants().OfType<Button>().Single(control => control.Name == "PreviewSound");
-        Assert.True(preview.IsEnabled);
-        ((IInvokeProvider)ControlAutomationPeer.CreatePeerForElement(preview)).Invoke();
-        await SettleAsync();
-        await commands.WaitForIdleAsync();
-        await AssertCuesAsync(host, sounds, 1, "SystemDefault");
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(),
+            control => control.Name is "PreviewSound" or "ApplyLegacySound");
+        await AssertCuesAsync(host, sounds, 0);
         Assert.Equal("OldSound", store.Load().LayoutSoundName);
         picker.SelectedIndex = 0; // Нет.
         await SettleAsync();
         await commands.WaitForIdleAsync();
         Assert.Equal("None", store.Load().LayoutSoundName);
-        ((IInvokeProvider)ControlAutomationPeer.CreatePeerForElement(preview)).Invoke();
-        await SettleAsync();
-        await commands.WaitForIdleAsync();
         Assert.Equal(model.Strings.Get("SoundPreviewSilent"), model.Message);
-        await AssertCuesAsync(host, sounds, 1);
+        await AssertCuesAsync(host, sounds, 0);
         Assert.Equal("None", store.Load().LayoutSoundName);
         picker.SelectedIndex = 2; // Стекло.
         await SettleAsync();
         await commands.WaitForIdleAsync();
         Assert.Equal("Glass", store.Load().LayoutSoundName);
+        await AssertCuesAsync(host, sounds, 1, "SystemAsterisk");
+        picker.SelectedIndex = 2;
+        await commands.RunAsync(model.RefreshAsync);
+        await AssertCuesAsync(host, sounds, 1);
         Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), control => control.Name == "SaveSound");
         Assert.True(await commands.RunAsync(() => model.SetToggleAsync(SettingToggle.Sound, true)));
         await AssertCuesAsync(host, sounds, 1);

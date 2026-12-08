@@ -2,36 +2,31 @@
     x:Class="Laywerty.Views.Pages.UpdatesPage"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Laywerty.Views"
     Design.Width="560">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="8" Spacing="8">
-            <Border Classes="group">
+        <StackPanel Margin="{StaticResource SettingsPagePadding}" Spacing="{StaticResource SettingGroupSpacing}">
+            <Border Classes="group settingCard">
                 <StackPanel Spacing="8">
-                    <SelectableTextBlock
-                        Name="UpdateState"
-                        Classes="secondary"
-                        TextWrapping="Wrap" />
-                    <ToggleSwitch
-                        Name="UpdatesAutoCheck"
-                        OffContent="Check for updates automatically"
-                        OnContent="Check for updates automatically"
-                        Tag="UpdatesAutoCheck" />
-                    <ProgressBar
-                        Name="UpdateProgress"
-                        IsIndeterminate="True"
-                        IsVisible="False" />
-                    <WrapPanel Name="UpdateActions" ItemSpacing="8" LineSpacing="8">
-                        <Button
-                            Name="CheckUpdates"
-                            Content="Check now"
-                            Tag="CheckUpdates" />
-                        <Button
-                            Name="InstallUpdate"
-                            Content="Download update"
-                            IsVisible="False"
-                            Tag="InstallUpdate" />
+                    <TextBlock Name="UpdateVersion" Classes="settingTitle" FontWeight="SemiBold" />
+                    <TextBlock Name="UpdateLastCheck" Classes="secondary" />
+                    <SelectableTextBlock Name="UpdateState" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <WrapPanel Name="UpdateActions" ItemSpacing="8" LineSpacing="8" VerticalAlignment="Center">
+                        <Button Classes="settingAction" Name="CheckUpdates" Content="Check now" Tag="CheckUpdates" />
+                        <Button Classes="settingAction" Name="InstallUpdate" Content="Download update" IsVisible="False" Tag="InstallUpdate" />
                     </WrapPanel>
+                    <ProgressBar Name="UpdateProgress" IsIndeterminate="True" IsVisible="False" />
                 </StackPanel>
+            </Border>
+            <Border Name="UpdatesAutoCheckCard" Classes="group settingCard" IsVisible="{Binding IsVisible, ElementName=UpdatesAutoCheck}">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Classes="settingTitle" Tag="UpdatesAutoCheck" Text="Check for updates automatically" />
+                        <TextBlock Classes="secondary settingDescription" Tag="UpdatesAutoCheckDescription"
+                                   Text="Checks only. Download updates when you choose." />
+                    </StackPanel>
+                    <ToggleSwitch Name="UpdatesAutoCheck" Grid.Column="1" Classes="settingControl" Tag="UpdatesAutoCheck" />
+                </views:SettingRow>
             </Border>
         </StackPanel>
     </ScrollViewer>

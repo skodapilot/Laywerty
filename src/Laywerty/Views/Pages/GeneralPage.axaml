@@ -2,68 +2,94 @@
     x:Class="Laywerty.Views.Pages.GeneralPage"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Laywerty.Views"
     Design.Width="560">
+    <UserControl.Styles>
+        <Style Selector="Border.overviewIndicator">
+            <Setter Property="Background" Value="{DynamicResource SystemControlForegroundBaseMediumHighBrush}" />
+        </Style>
+        <Style Selector="Border.overviewIndicator.active">
+            <Setter Property="Background" Value="{DynamicResource OverviewActiveBrush}" />
+        </Style>
+        <Style Selector="Border.overviewIndicator.warning">
+            <Setter Property="Background" Value="{DynamicResource StatusWarningBrush}" />
+        </Style>
+    </UserControl.Styles>
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="0,0,8,8" Spacing="8">
-            <Border Classes="group">
+        <StackPanel Margin="{StaticResource SettingsPagePadding}" Spacing="{StaticResource SettingGroupSpacing}">
+            <Border Classes="group settingCard">
                 <StackPanel Spacing="8">
-                    <ToggleSwitch
-                        Name="AutoSwitch"
-                        OffContent="Automatic switching"
-                        OnContent="Automatic switching"
-                        Tag="AutoSwitch" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Border Name="OverviewStatusIndicator"
+                                Classes="overviewIndicator warning"
+                                Width="10" Height="10" CornerRadius="5"
+                                VerticalAlignment="Center" IsHitTestVisible="False" />
+                        <TextBlock Name="OverviewRuntimeStatus" Grid.Column="1"
+                                   Classes="sectionTitle" TextWrapping="Wrap"
+                                   Text="Correction unavailable" />
+                    </Grid>
+                    <StackPanel Spacing="3">
+                        <TextBlock Classes="secondary" Tag="CurrentLayout" Text="Current app layout" />
+                        <TextBlock Name="OverviewCurrentLayout" TextWrapping="Wrap"
+                                   Text="Current layout is unknown." />
+                    </StackPanel>
                 </StackPanel>
             </Border>
-            <Border
-                Classes="group"
-                IsEnabled="{Binding IsEnabled, ElementName=AutoStart}">
-                <ToggleSwitch
-                    Name="AutoStart"
-                    OffContent="Start at sign-in"
-                    OnContent="Start at sign-in"
-                    Tag="AutoStart" />
+            <TextBlock Classes="sectionTitle" Margin="{StaticResource SectionHeadingMargin}" Tag="OverviewMainSettings"
+                       AutomationProperties.HeadingLevel="2" Text="Main settings" />
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Classes="settingTitle" Tag="AutoSwitch" Text="Automatic switching" />
+                        <TextBlock Classes="secondary settingDescription" Tag="AutoSwitchDescription"
+                                   Text="Automatically correct words typed in the wrong keyboard layout." />
+                    </StackPanel>
+                    <ToggleSwitch Name="AutoSwitch" Grid.Column="1" Classes="settingControl" Tag="AutoSwitch" />
+                </views:SettingRow>
             </Border>
-            <Border Classes="group">
-                <StackPanel>
-                    <ToggleSwitch
-                        Name="SingleShift"
-                        OffContent="Single Shift"
-                        OnContent="Single Shift"
-                        Tag="SingleShift" />
-                    <TextBlock
-                        Classes="secondary toggleDescription"
-                        Tag="SingleShiftDescription"
-                        Text="Tap and release Shift to switch the layout."
-                        TextWrapping="Wrap" />
-                </StackPanel>
+            <Border Name="AutoStartCard" Classes="group settingCard">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Classes="settingTitle" Tag="AutoStart" Text="Autostart" />
+                        <TextBlock Classes="secondary settingDescription" Tag="AutoStartDescription"
+                                   Text="When you sign in to Windows." />
+                        <TextBlock Name="AutoStartAvailability" Classes="secondary settingDescription statusWarning"
+                                   Tag="AutoStartUnavailable" IsVisible="False" />
+                    </StackPanel>
+                    <ToggleSwitch Name="AutoStart" Grid.Column="1" Classes="settingControl" Tag="AutoStart" />
+                </views:SettingRow>
             </Border>
-            <Border Classes="group">
-                <StackPanel>
-                    <ToggleSwitch
-                        Name="DoubleShift"
-                        OffContent="Double Shift"
-                        OnContent="Double Shift"
-                        Tag="DoubleShift" />
-                    <TextBlock
-                        Classes="secondary toggleDescription"
-                        Tag="DoubleShiftDescription"
-                        Text="Tap Shift twice to convert the last tracked word."
-                        TextWrapping="Wrap" />
-                </StackPanel>
+            <TextBlock Classes="sectionTitle" Margin="{StaticResource SectionHeadingMargin}" Tag="OverviewHotkeys"
+                       AutomationProperties.HeadingLevel="2" Text="Hotkeys" />
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Classes="settingTitle" Tag="SingleShift" Text="Single Shift" />
+                        <TextBlock Classes="secondary settingDescription" Tag="SingleShiftDescription"
+                                   Text="Tap and release Shift to switch the layout." />
+                    </StackPanel>
+                    <ToggleSwitch Name="SingleShift" Grid.Column="1" Classes="settingControl" Tag="SingleShift" />
+                </views:SettingRow>
             </Border>
-            <Border Classes="group">
-                <StackPanel>
-                    <ToggleSwitch
-                        Name="SplitShift"
-                        OffContent="Left Shift + Right Shift"
-                        OnContent="Left Shift + Right Shift"
-                        Tag="SplitShift" />
-                    <TextBlock
-                        Classes="secondary toggleDescription"
-                        Tag="SplitShiftDescription"
-                        Text="Hold both Shift keys and release them to toggle automatic switching."
-                        TextWrapping="Wrap" />
-                </StackPanel>
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Classes="settingTitle" Tag="DoubleShift" Text="Double Shift" />
+                        <TextBlock Classes="secondary settingDescription" Tag="DoubleShiftDescription"
+                                   Text="Tap Shift twice to correct the layout of the last word typed." />
+                    </StackPanel>
+                    <ToggleSwitch Name="DoubleShift" Grid.Column="1" Classes="settingControl" Tag="DoubleShift" />
+                </views:SettingRow>
+            </Border>
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Classes="settingTitle" Tag="SplitShift" Text="Left Shift + Right Shift" />
+                        <TextBlock Classes="secondary settingDescription" Tag="SplitShiftDescription"
+                                   Text="Hold both Shift keys and release them to toggle automatic switching." />
+                    </StackPanel>
+                    <ToggleSwitch Name="SplitShift" Grid.Column="1" Classes="settingControl" Tag="SplitShift" />
+                </views:SettingRow>
             </Border>
         </StackPanel>
     </ScrollViewer>

@@ -2,28 +2,32 @@
     x:Class="Laywerty.Views.Pages.LearningPage"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Design.Height="544"
+    xmlns:views="using:Laywerty.Views"
     Design.Width="560">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="0,0,8,8" Spacing="8">
-            <Border Classes="group">
-                <StackPanel>
-                    <ToggleSwitch Name="Learning"
-                                  OffContent="Learning"
-                                  OnContent="Learning"
-                                  Tag="Learning" />
-                    <TextBlock Classes="secondary toggleDescription"
-                               Tag="LearningDescription"
-                               Text="Learn from completed words and correction feedback. Personal dictionary stays on this device."
-                               TextWrapping="Wrap" />
-                </StackPanel>
+        <StackPanel Margin="{StaticResource SettingsPagePadding}" Spacing="{StaticResource SettingGroupSpacing}">
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Classes="settingTitle" Tag="Learning" Text="Learning" />
+                        <TextBlock Classes="secondary settingDescription" Tag="LearningDescription"
+                                    Text="Remember words and your corrections. After an unwanted correction, press Ctrl+Z or delete and retype the original word." />
+                        <TextBlock Classes="secondary settingDescription" Tag="LearningLocalStorage"
+                                   Text="Learning data, including the personal dictionary, stays on this device." />
+                    </StackPanel>
+                    <ToggleSwitch Name="Learning" Grid.Column="1" Classes="settingControl" Tag="Learning" />
+                </views:SettingRow>
             </Border>
-            <Border Classes="group">
-                <Button
-                    Name="ShowPersonalWords"
-                    Content="Personal dictionary"
-                    Tag="PersonalWords" />
-            </Border>
+            <Button Name="ShowPersonalWords" Classes="settingLink" Tag="PersonalWords">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Classes="settingText">
+                        <TextBlock Classes="settingTitle" Tag="PersonalWords" Text="Personal dictionary" />
+                        <TextBlock Classes="secondary settingDescription" Tag="PersonalWordsDescription"
+                                   Text="Words from manual corrections and automatic learning." />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="22" Text="›" />
+                </Grid>
+            </Button>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Globalization;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -6,10 +8,14 @@ using Avalonia.Controls.Notifications;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Laywerty.Resources;
 using Laywerty.Services;
 using Laywerty.ViewModels;
 using Laywerty.Core;
@@ -27,39 +33,70 @@ public partial class SettingsWindow : Window
 {
     private static readonly SettingsPage[] NavigationOrder =
     [
-        SettingsPage.General, SettingsPage.Layouts, SettingsPage.Corrections, SettingsPage.Exceptions,
-        SettingsPage.Learning, SettingsPage.Sounds, SettingsPage.Interface, SettingsPage.Updates,
-        SettingsPage.Statistics, SettingsPage.About
+        SettingsPage.General, SettingsPage.Layouts, SettingsPage.Corrections,
+        SettingsPage.Exceptions, SettingsPage.Learning, SettingsPage.Sounds, SettingsPage.Interface,
+        SettingsPage.Statistics, SettingsPage.Updates, SettingsPage.About
     ];
 
     private readonly SettingsViewModel model = null!;
     private readonly PresentationCommands commands = null!;
-    private readonly Dictionary<SettingsPage, UserControl> pages = [];
+    private readonly record struct Destination(SettingsPage Root, string? Child = null);
+
+    private readonly Dictionary<Destination, UserControl> pages = [];
+    private readonly List<Destination> history = [];
+    private int historyIndex = -1;
+    private bool synchronizingNavigation;
     private readonly Dictionary<ComboBox, (ChoiceOption[] Options, string? Selected)> choiceSnapshots = [];
     private readonly List<Action> snapshotReaders = [];
     private readonly List<Action> stateReaders = [];
     private readonly Version version = new();
     private readonly WindowNotificationManager? notifications;
-    private Func<ValueTask<bool>>? confirmedAction;
+    private Window? confirmationDialog;
+    private Button? confirmationAccept;
+    private Func<bool>? confirmationValid;
     private bool readingSnapshot;
+    private bool readingState;
     private bool closed;
+    private Func<Task<bool>>? applyLegacySound;
+    internal Func<FilePickerOpenOptions, Task<IReadOnlyList<IStorageFile>>>? OpenApplicationPicker { get; set; }
 
     // Предварительный просмотр XAML может создать реальное окно без запуска рабочего режима, загрузки
     // словарей и обращения к пользовательским настройкам.
     public SettingsWindow()
     {
         AvaloniaXamlLoader.Load(this);
+        Opened += (_, _) =>
+        {
+            ApplyContrast(this);
+            if (Application.Current?.PlatformSettings is { } platform)
+            {
+                void ColorsChanged(object? sender, Avalonia.Platform.PlatformColorValues values)
+                {
+                    ApplyContrast(this);
+                    if (confirmationDialog is { } dialog)
+                        ApplyContrast(dialog);
+                }
+                platform.ColorValuesChanged += ColorsChanged;
+                Closed += (_, _) => platform.ColorValuesChanged -= ColorsChanged;
+            }
+        };
         if (Design.IsDesignMode)
         {
+            var strings = new UiStrings(CultureInfo.GetCultureInfo("en"));
             var navigation = Find<ListBox>("Navigation");
-            navigation.ItemsSource = NavigationOrder
-                .Select(page => CreateNavigationItem(page, page.ToString())).ToArray();
+            navigation.ItemsSource = NavigationOrder.Select(page => CreateNavigationItem(page, strings.Get(PageKey(page)))).ToArray();
             navigation.SelectedIndex = 0;
+            Find<TextBlock>("PageHeading").Text = strings.Get(PageKey(SettingsPage.General));
         }
     }
 
     public SettingsWindow(SettingsViewModel model, Version version, PresentationCommands commands,
-        Func<Task>? requestExit = null) : this()
+        Func<Task>? requestExit = null) : this(model, version, commands, requestExit, SettingsPage.General)
+    {
+    }
+
+    internal SettingsWindow(SettingsViewModel model, Version version, PresentationCommands commands,
+        Func<Task>? requestExit, SettingsPage initialPage) : this()
     {
         this.model = model;
         this.version = version;
@@ -70,9 +107,13 @@ public partial class SettingsWindow : Window
             Position = NotificationPosition.TopRight,
             MaxItems = 1
         };
-
+        Opened += (_, _) =>
+        {
+            if (model.SaveError is { } error)
+                ShowNotification(error, isFailure: true);
+        };
         AutomationProperties.SetName(Find<ProgressBar>("BusyProgress"), S("Busy"));
-        Wire("RetrySave", model.SaveAsync);
+        Find<TextBlock>("BusyStatus").Text = S("Busy");
         if (requestExit is not null)
         {
             var exit = Find<Button>("Exit");
@@ -87,42 +128,58 @@ public partial class SettingsWindow : Window
                 AutomationProperties.SetName(exit, exitLabel.Text);
             });
         }
-        Wire("Confirm", ConfirmAsync);
-        var cancel = Find<Button>("CancelConfirmation");
-        cancel.Content = S("Cancel");
-        cancel.Click += (_, _) => ClearConfirmation();
-
         AddPage(SettingsPage.General, BindGeneral((GeneralPage)Find<ContentControl>("PageContent").Content!));
         AddPage(SettingsPage.Layouts, BuildLayouts());
         AddPage(SettingsPage.Corrections, BuildCorrections());
         AddPage(SettingsPage.Exceptions, BuildExceptions());
+        AddPage(SettingsPage.Exceptions, BuildGameDenials(), "GameDenials");
+        AddPage(SettingsPage.Exceptions, BuildWordExceptions(), "WordExceptions");
+        AddPage(SettingsPage.Exceptions, BuildLearnedExceptions(), "LearnedExceptions");
         AddPage(SettingsPage.Learning, BuildLearning());
+        AddPage(SettingsPage.Learning, BuildPersonalWords(), "PersonalWords");
         AddPage(SettingsPage.Sounds, BuildSounds());
         AddPage(SettingsPage.Interface, BuildInterface());
-        AddPage(SettingsPage.Updates, BuildUpdates(requestExit));
         AddPage(SettingsPage.Statistics, BuildStatistics());
+        AddPage(SettingsPage.Updates, BuildUpdates(requestExit));
         AddPage(SettingsPage.About, BuildAbout());
 
         var nav = Find<ListBox>("Navigation");
         AutomationProperties.SetName(nav, S("SettingsTitle"));
-        var navigationItems = NavigationOrder.Select(page => CreateNavigationItem(page, S(PageKey(page)))).ToArray();
+        Find<Button>("ParentBreadcrumb").Click += (_, _) => NavigateTo(CurrentPage);
+        AddHandler(PointerPressedEvent, HandleNavigationPointer, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(KeyDownEvent, HandleNavigationKey, RoutingStrategies.Tunnel, handledEventsToo: true);
+        ListBoxItem CreateItem(SettingsPage page)
+        {
+            var item = CreateNavigationItem(page, S(PageKey(page)));
+            item.AddHandler(PointerReleasedEvent, (_, args) =>
+            {
+                if (args.InitialPressMouseButton == MouseButton.Left && item.IsSelected &&
+                    CurrentDestination.Child is not null)
+                    NavigateTo(page);
+            }, RoutingStrategies.Bubble, handledEventsToo: true);
+            item.KeyDown += (_, args) =>
+            {
+                if (args.Key == Key.Enter && item.IsSelected)
+                {
+                    NavigateTo(page);
+                    args.Handled = true;
+                }
+            };
+            return item;
+        }
         nav.SelectionChanged += (_, _) =>
         {
-            if (confirmedAction is not null)
-                ClearConfirmation();
-            if (nav.SelectedItem is ListBoxItem { Tag: SettingsPage page })
-                Find<ContentControl>("PageContent").Content = pages[page];
-            ReadBusyProgress();
-        };
-        stateReaders.Add(() =>
-        {
-            var visible = navigationItems.Where(item => !Equals(item.Tag, SettingsPage.Layouts) || model.HasLayoutChoices).ToArray();
-            if (nav.Items.SequenceEqual(visible))
+            if (synchronizingNavigation)
                 return;
-            var selected = CurrentPage;
-            nav.ItemsSource = visible;
-            NavigateTo(selected);
-        });
+            if (nav.SelectedItem is ListBoxItem { Tag: SettingsPage page })
+                NavigateTo(page);
+            else
+                SelectDestination();
+        };
+        synchronizingNavigation = true;
+        try { nav.ItemsSource = NavigationOrder.Select(CreateItem).ToArray(); }
+        finally { synchronizingNavigation = false; }
+        NavigateTo(initialPage);
         model.PropertyChanged += ModelChanged;
         commands.ClosingChanged += ReadState;
         Closed += (_, _) =>
@@ -139,7 +196,12 @@ public partial class SettingsWindow : Window
     }
 
     private static ListBoxItem CreateNavigationItem(SettingsPage page, string text) =>
-        Label(new ListBoxItem { Content = NavigationIcons.Create(page, Text(text)), Tag = page }, text);
+        Label(new ListBoxItem
+        {
+            Content = NavigationIcons.Create(page, Text(text)),
+            Tag = page,
+            Margin = page == SettingsPage.Statistics ? new Thickness(0, 12, 0, 0) : default
+        }, text);
 
     private static string PageKey(SettingsPage page) => page switch
     {
@@ -148,18 +210,119 @@ public partial class SettingsWindow : Window
         _ => page.ToString()
     };
 
-    public void NavigateTo(SettingsPage page)
+    public void NavigateTo(SettingsPage page) => NavigateToDestination(new Destination(page));
+
+    private Destination CurrentDestination => historyIndex >= 0 ? history[historyIndex] : new(SettingsPage.General);
+
+    internal SettingsPage CurrentPage => CurrentDestination.Root;
+
+    internal Task<bool> ApplyLegacySoundAsync() => applyLegacySound?.Invoke() ?? Task.FromResult(true);
+
+    internal void RestoreNavigationFrom(SettingsWindow previous)
     {
-        var nav = Find<ListBox>("Navigation");
-        nav.SelectedItem = nav.Items.OfType<ListBoxItem>().FirstOrDefault(item => Equals(item.Tag, page))
-            ?? nav.Items.OfType<ListBoxItem>().FirstOrDefault();
+        history.Clear();
+        history.AddRange(previous.history);
+        historyIndex = previous.historyIndex;
+        DisplayDestination();
     }
 
-    internal SettingsPage CurrentPage =>
-        Find<ListBox>("Navigation").SelectedItem is ListBoxItem { Tag: SettingsPage page }
-            ? page : SettingsPage.General;
+    private void NavigateToDestination(Destination destination)
+    {
+        if (!pages.ContainsKey(destination))
+            destination = new(SettingsPage.General);
+        if (historyIndex >= 0 && CurrentDestination == destination)
+        {
+            DisplayDestination();
+            return;
+        }
+        history.RemoveRange(historyIndex + 1, history.Count - historyIndex - 1);
+        history.Add(destination);
+        historyIndex = history.Count - 1;
+        DisplayDestination();
+    }
 
-    private void AddPage(SettingsPage page, UserControl content)
+    private void GoBack()
+    {
+        if (historyIndex > 0)
+        {
+            historyIndex--;
+            DisplayDestination();
+        }
+    }
+
+    private void GoForward()
+    {
+        if (historyIndex + 1 < history.Count)
+        {
+            historyIndex++;
+            DisplayDestination();
+        }
+    }
+
+    private void DisplayDestination()
+    {
+        var destination = CurrentDestination;
+        var content = Find<ContentControl>("PageContent");
+        bool changed = !ReferenceEquals(content.Content, pages[destination]);
+        if (changed && content.Content is SoundsPage)
+            _ = ApplyLegacySoundAsync();
+        SelectDestination();
+        content.Content = pages[destination];
+        Find<Image>("SettingsBackdrop").IsVisible = destination.Root == SettingsPage.General;
+        var parent = Find<Button>("ParentBreadcrumb");
+        parent.IsVisible = destination.Child is not null;
+        Find<TextBlock>("ParentHeading").Text = $"‹ {S(PageKey(destination.Root))}";
+        AutomationProperties.SetName(parent, $"{S("BackToSection")}: {S(PageKey(destination.Root))}");
+        Find<TextBlock>("BreadcrumbChevron").IsVisible = parent.IsVisible;
+        Find<TextBlock>("PageHeading").Text = S(destination.Child ?? PageKey(destination.Root));
+        if (changed && confirmationDialog is { Name: "DestructiveConfirmationDialog" })
+            ClearConfirmation();
+        ReadBusyProgress();
+    }
+
+    private void SelectDestination()
+    {
+        var nav = Find<ListBox>("Navigation");
+        synchronizingNavigation = true;
+        try { nav.SelectedItem = nav.Items.OfType<ListBoxItem>().FirstOrDefault(item => Equals(item.Tag, CurrentPage)); }
+        finally { synchronizingNavigation = false; }
+    }
+
+    private void HandleNavigationPointer(object? sender, PointerPressedEventArgs args)
+    {
+        switch (args.GetCurrentPoint(this).Properties.PointerUpdateKind)
+        {
+            case PointerUpdateKind.XButton1Pressed:
+                GoBack();
+                args.Handled = true;
+                break;
+            case PointerUpdateKind.XButton2Pressed:
+                GoForward();
+                args.Handled = true;
+                break;
+        }
+    }
+
+    private void HandleNavigationKey(object? sender, KeyEventArgs args)
+    {
+        if (confirmationDialog is not null)
+            return;
+        if (args.KeyModifiers != KeyModifiers.Alt)
+            return;
+        switch (args.Key)
+        {
+            case Key.Left:
+                GoBack();
+                args.Handled = true;
+                break;
+            case Key.Right:
+                GoForward();
+                args.Handled = true;
+                break;
+        }
+    }
+
+    private void AddPage(SettingsPage page, UserControl content, string? child = null)
     {
         foreach (var control in content.GetLogicalDescendants().OfType<Control>())
         {
@@ -169,21 +332,46 @@ public partial class SettingsWindow : Window
                 text.Text = S(key);
             else if (control is ToggleSwitch toggle)
             {
-                toggle.OnContent = Text(S(key));
-                toggle.OffContent = Text(S(key));
+                toggle.OnContent = null;
+                toggle.OffContent = null;
             }
+            else if (control is Button button && control.Classes.Contains("settingLink"))
+                Label(button, S(key));
             else if (control is ContentControl element)
                 element.Content = S(key);
         }
-        pages.Add(page, content);
+        foreach (var row in content.GetLogicalDescendants().OfType<SettingRow>())
+        {
+            var controls = row.GetLogicalDescendants().OfType<Control>().ToArray();
+            var title = controls.OfType<TextBlock>().FirstOrDefault(text => text.Classes.Contains("settingTitle"));
+            var descriptions = controls.OfType<TextBlock>().Where(text => text.Classes.Contains("settingDescription")).ToArray();
+            foreach (var input in controls.Where(control => control is ToggleSwitch or ComboBox or TextBox))
+            {
+                if (title is not null)
+                    AutomationProperties.SetLabeledBy(input, title);
+                if (descriptions.Length > 0)
+                    stateReaders.Add(() => AutomationProperties.SetHelpText(input, string.Join(" ",
+                        descriptions.Where(text => text.IsVisible).Select(text => text.Text))));
+            }
+        }
+        foreach (var link in content.GetLogicalDescendants().OfType<Button>().Where(button => button.Classes.Contains("settingLink")))
+        {
+            var texts = link.GetLogicalDescendants().OfType<TextBlock>().ToArray();
+            AutomationProperties.SetLabeledBy(link, texts.First(text => text.Classes.Contains("settingTitle")));
+            AutomationProperties.SetHelpText(link, texts.First(text => text.Classes.Contains("settingDescription")).Text);
+        }
+        pages.Add(new Destination(page, child), content);
     }
 
     private string S(string key) => model.Strings.Get(key);
     private T Find<T>(string name) where T : Control => this.FindControl<T>(name)!;
-    private bool CanEdit => !model.IsBusy && !commands.IsClosing && confirmedAction is null;
+    private bool CanEdit => !model.IsBusy && !commands.IsClosing && confirmationDialog is null;
     private bool HasSettings => model.Settings is not null;
 
-    private async Task ExecuteAsync(Func<ValueTask<bool>> action)
+    private Task ExecuteAsync(Func<ValueTask<bool>> action) =>
+        CanEdit ? RunCommandAsync(action) : Task.CompletedTask;
+
+    private async Task RunCommandAsync(Func<ValueTask<bool>> action)
     {
         await commands.RunAsync(action);
         if (!closed)
@@ -195,21 +383,12 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void Wire(string name, Func<ValueTask<bool>> action)
-    {
-        var button = Find<Button>(name);
-        button.Content = S(name);
-        button.Click += async (_, _) => await ExecuteAsync(action);
-    }
-
     private void ModelChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (closed)
             return;
         if (args.PropertyName == nameof(SettingsViewModel.Message) && model.HasCommandMessage)
-            notifications?.Show(new Notification(null, model.Message,
-                model.MessageIsFailure ? NotificationType.Error : NotificationType.Success,
-                TimeSpan.FromSeconds(4)));
+            ShowNotification(model.Message, model.MessageIsFailure);
         if (args.PropertyName is nameof(SettingsViewModel.Settings) or
             nameof(SettingsViewModel.AvailableLayouts) or nameof(SettingsViewModel.ImportWarnings))
             ReadSnapshot();
@@ -230,60 +409,64 @@ public partial class SettingsWindow : Window
 
     private void ReadState()
     {
-        ReadBusyProgress();
-        var retry = Find<Button>("RetrySave");
-        retry.IsEnabled = CanEdit;
-        Find<Button>("Confirm").IsEnabled = !model.IsBusy && !commands.IsClosing && confirmedAction is not null;
-        foreach (var read in stateReaders)
-            read();
+        bool previous = readingState;
+        readingState = true;
+        try
+        {
+            if (commands.IsClosing || confirmationValid?.Invoke() == false)
+                ClearConfirmation();
+            ReadBusyProgress();
+            if (confirmationAccept is { } accept)
+                accept.IsEnabled = !model.IsBusy && !commands.IsClosing;
+            foreach (var read in stateReaders)
+                read();
+        }
+        finally { readingState = previous; }
     }
 
-    private void ReadBusyProgress() =>
-        Find<ProgressBar>("BusyProgress").IsVisible =
-            CurrentPage != SettingsPage.Updates && (model.IsBusy || model.IsUpdateInProgress);
+    private void ShowNotification(string message, bool isFailure) =>
+        notifications?.Show(new Notification(null, message,
+            isFailure ? NotificationType.Error : NotificationType.Success, TimeSpan.FromSeconds(4)));
 
-    private void Ask(string warning, Func<ValueTask<bool>> action)
+    private void ReadBusyProgress()
+    {
+        bool updatePageProgress = CurrentPage == SettingsPage.Updates && model.IsUpdateInProgress;
+        bool working = !updatePageProgress && (model.IsBusy || model.IsUpdateInProgress);
+        Find<ProgressBar>("BusyProgress").IsVisible = working;
+        Find<TextBlock>("BusyStatus").IsVisible = working;
+    }
+
+    private async Task Ask(Button trigger, string warning, string actionKey, Func<ValueTask<bool>> action,
+        Func<bool>? valid = null, int? count = null)
     {
         if (!CanEdit)
             return;
-        confirmedAction = action;
-        var text = Find<TextBlock>("ConfirmationText");
-        var confirm = Find<Button>("Confirm");
-        var cancel = Find<Button>("CancelConfirmation");
-        string description = S(warning);
-        // Отображаем область динамических уведомлений перед публикацией её текста. Объекты автоматизации
-        // кнопок также содержат точное предупреждение, включая первоначальный фокус на кнопке отмены, если
-        // экранный диктор пропустит изменение области.
-        Find<Border>("ConfirmationPanel").IsVisible = true;
-        text.Text = description;
-        AutomationProperties.SetLabeledBy(confirm, text);
-        AutomationProperties.SetLabeledBy(cancel, text);
-        AutomationProperties.SetName(confirm, $"{S("Confirm")}: {description}");
-        AutomationProperties.SetName(cancel, $"{S("Cancel")}: {description}");
-        ReadState();
-        cancel.Focus(NavigationMethod.Tab);
+        await ShowConfirmationAsync("DestructiveConfirmationDialog", actionKey, warning, actionKey,
+            "Cancel", "Confirm", "CancelConfirmation", () => RunCommandAsync(action), valid, count);
+        RestoreConfirmationFocus(trigger);
     }
 
     private void ClearConfirmation()
     {
-        confirmedAction = null;
-        Find<Border>("ConfirmationPanel").IsVisible = false;
-        Find<TextBlock>("ConfirmationText").Text = null;
-        var confirm = Find<Button>("Confirm");
-        var cancel = Find<Button>("CancelConfirmation");
-        confirm.ClearValue(AutomationProperties.LabeledByProperty);
-        cancel.ClearValue(AutomationProperties.LabeledByProperty);
-        confirm.ClearValue(AutomationProperties.NameProperty);
-        cancel.ClearValue(AutomationProperties.NameProperty);
-        if (!closed)
-            ReadState();
+        if (confirmationDialog is { IsVisible: true } dialog)
+            dialog.Close(false);
     }
 
-    private async ValueTask<bool> ConfirmAsync()
+    private void RestoreConfirmationFocus(Button trigger)
     {
-        var action = confirmedAction;
-        ClearConfirmation();
-        return action is not null && await action();
+        if (closed || commands.IsClosing)
+            return;
+        if (!trigger.Focus(NavigationMethod.Tab) &&
+            Find<ListBox>("Navigation").SelectedItem is ListBoxItem selected)
+            selected.Focus(NavigationMethod.Tab);
+    }
+
+    private void ConfirmCommand(UserControl page, string name, string warning, string actionKey,
+        Func<ValueTask<bool>> action, Func<bool> available)
+    {
+        var button = Find<Button>(page, name);
+        button.Click += async (_, _) => await Ask(button, warning, actionKey, action);
+        stateReaders.Add(() => button.IsEnabled = CanEdit && available());
     }
 
     private static T Find<T>(UserControl page, string name) where T : Control =>
@@ -358,7 +541,12 @@ public partial class SettingsWindow : Window
         return combo;
     }
 
-    private sealed record ChoiceOption(string? Id, string Label);
+    private sealed record ChoiceOption(string? Id, string Label)
+    {
+        public bool ShowLightPreview => Id != nameof(ThemePreference.Dark);
+        public bool ShowDarkPreview => Id != nameof(ThemePreference.Light);
+        public override string ToString() => Label;
+    }
 
     private ChoiceOption[] LayoutOptions(Language language) =>
         new[] { new ChoiceOption(null, S("NoSelection")) }.Concat(model.SelectableLayouts(language)
@@ -398,12 +586,27 @@ public partial class SettingsWindow : Window
 
     private UserControl BindGeneral(GeneralPage page)
     {
+        StateText(page, "OverviewRuntimeStatus", () => model.RuntimeStatus);
+        StateText(page, "OverviewCurrentLayout", () => model.CurrentLayoutStatus);
+        var indicator = Find<Border>(page, "OverviewStatusIndicator");
+        stateReaders.Add(() =>
+        {
+            indicator.Classes.Set("active", !model.UpdateRestartRequired && model.IsBackgroundInputActive &&
+                model.IsAutoSwitchEnabled);
+            indicator.Classes.Set("warning", model.UpdateRestartRequired || !model.IsBackgroundInputActive);
+        });
         Toggle(page, SettingToggle.AutoSwitch, s => s.IsAutoSwitchEnabled);
         Toggle(page, SettingToggle.AutoStart, s => model.AutoStartState switch
         {
             AutoStartRegistrationState.Registered or AutoStartRegistrationState.DifferentCommand => true,
             AutoStartRegistrationState.Absent => false,
             _ => s.IsAutoStartEnabled
+        });
+        var autoStartAvailability = Find<TextBlock>(page, "AutoStartAvailability");
+        stateReaders.Add(() =>
+        {
+            autoStartAvailability.IsVisible = !model.IsAutoStartAvailable;
+            Find<Border>(page, "AutoStartCard").Classes.Set("unavailable", !model.IsAutoStartAvailable);
         });
         Toggle(page, SettingToggle.SingleShift, s => s.IsSingleShiftEnabled);
         Toggle(page, SettingToggle.DoubleShift, s => s.IsDoubleShiftEnabled);
@@ -419,6 +622,15 @@ public partial class SettingsWindow : Window
     private UserControl BuildStatistics()
     {
         var page = new StatisticsPage();
+        string Format(decimal value) => value.ToString("N0", model.Strings.Culture);
+        StateText(page, "TotalEventsValue", () => model.Settings is { } settings
+            ? Format((decimal)settings.Statistics.AutoSwitchCount + settings.Statistics.TypoFixCount +
+                settings.Statistics.ShiftSwitchCount + settings.Statistics.OptionSwitchCount)
+            : S("UnknownValue"));
+        StateText(page, "TotalHoursValue", () => model.Settings is { } settings
+            ? Format((decimal)settings.Statistics.AutoSwitchHours + settings.Statistics.TypoFixHours +
+                settings.Statistics.ShiftHours + settings.Statistics.OptionHours)
+            : S("UnknownValue"));
         foreach (var (key, count, hours) in new (string, Func<StatisticsSnapshot, long>, Func<StatisticsSnapshot, long>)[]
         {
             ("AutoSwitchCount", s => s.AutoSwitchCount, s => s.AutoSwitchHours),
@@ -427,25 +639,46 @@ public partial class SettingsWindow : Window
             ("ManualSwitchCount", s => s.OptionSwitchCount, s => s.OptionHours)
         })
         {
-            var value = Find<TextBlock>(page, $"{key}Value");
-            snapshotReaders.Add(() => value.Text = model.Settings is { } s
-                ? $"{count(s.Statistics).ToString("N0", model.Strings.Culture)} / {hours(s.Statistics).ToString("N0", model.Strings.Culture)}"
-                : "—");
+            StateText(page, $"{key}Value", () => model.Settings is { } s
+                ? Format(count(s.Statistics)) : S("UnknownValue"));
+            StateText(page, $"{key}Hours", () => model.Settings is { } s
+                ? Format(hours(s.Statistics)) : S("UnknownValue"));
         }
-        StateText(page, "FirstLaunchState", () => $"{S("FirstLaunch")}: {model.Settings?.Statistics.FirstLaunchDate?.ToLocalTime().ToString("d", model.Strings.Culture) ?? "—"}");
-        ActionButton(page, "ResetStatistics", () => Ask("ResetStatisticsConfirmation", model.ResetStatisticsAsync), () => HasSettings);
+        StateText(page, "FirstLaunchState", () => $"{S("FirstLaunch")}: {model.Settings?.Statistics.FirstLaunchDate?.ToLocalTime().ToString("d", model.Strings.Culture) ?? S("UnknownValue")}");
+        ConfirmCommand(page, "ResetStatistics", "ResetStatisticsConfirmation", "ResetStatistics",
+            model.ResetStatisticsAsync, () => HasSettings);
         return page;
     }
 
     private UserControl BuildLayouts()
     {
         var page = new LayoutsPage();
-        var english = Choice(page, "EnglishLayout", available: () => model.SelectableLayouts(Language.English).Skip(1).Any());
-        var russian = Choice(page, "RussianLayout", available: () => model.SelectableLayouts(Language.Russian).Skip(1).Any());
-        snapshotReaders.Add(() =>
+        ComboBox BindLayoutChoice(Language language, string key, Func<string?> selected)
         {
-            SetOptions(english, LayoutOptions(Language.English), model.SelectedEnglishLayoutId, preserveDraft: false);
-            SetOptions(russian, LayoutOptions(Language.Russian), model.SelectedRussianLayoutId, preserveDraft: false);
+            var combo = Choice(page, key, available: () => model.SelectableLayouts(language).Skip(1).Any());
+            var value = Find<TextBlock>(page, $"{key}Value");
+            AutomationProperties.SetLabeledBy(value, Find<TextBlock>(page, $"{key}Label"));
+            snapshotReaders.Add(() =>
+            {
+                var options = LayoutOptions(language);
+                SetOptions(combo, options, selected(), preserveDraft: false);
+                bool canChoose = HasSettings && options.Length > 2;
+                combo.IsVisible = canChoose;
+                value.IsVisible = !canChoose;
+                value.Text = (combo.SelectedItem as ChoiceOption ?? options[0]).Label;
+            });
+            return combo;
+        }
+        var english = BindLayoutChoice(Language.English, "EnglishLayout", () => model.SelectedEnglishLayoutId);
+        var russian = BindLayoutChoice(Language.Russian, "RussianLayout", () => model.SelectedRussianLayoutId);
+        StateText(page, "LayoutCurrentValue", () => model.CurrentLayoutStatus);
+        var layoutWarning = Find<TextBlock>(page, "LayoutPairStatus");
+        stateReaders.Add(() =>
+        {
+            layoutWarning.IsVisible = HasSettings && !model.HasUsableLayoutPair;
+            if (layoutWarning.IsVisible)
+                layoutWarning.Text = S(!model.SelectableLayouts(Language.English).Any() ||
+                    !model.SelectableLayouts(Language.Russian).Any() ? "LayoutChoiceUnavailable" : "LayoutPairUnavailable");
         });
         ValueTask<bool> ApplyLayouts() => model.SetActiveLayoutsAsync(SelectedId(english), SelectedId(russian));
         ApplySelection(english, ApplyLayouts);
@@ -457,22 +690,15 @@ public partial class SettingsWindow : Window
     {
         var page = new CorrectionsPage();
         Toggle(page, SettingToggle.InstantCorrection, s => s.IsInstantCorrectionEnabled);
+        var instantAvailability = Find<TextBlock>(page, "InstantCorrectionAvailability");
+        stateReaders.Add(() => instantAvailability.IsVisible = HasSettings && !model.IsAutoSwitchEnabled);
         Toggle(page, SettingToggle.TypoCorrection, s => s.IsTypoCorrectionEnabled);
-        var availability = Find<TextBlock>(page, "TypoCorrectionAvailability");
+        var englishAvailability = Find<TextBlock>(page, "EnglishTypoCorrectionAvailability");
+        var russianAvailability = Find<TextBlock>(page, "RussianTypoCorrectionAvailability");
         snapshotReaders.Add(() =>
         {
-            if (model.Settings is not { } settings)
-            {
-                availability.IsVisible = false;
-                return;
-            }
-            var messages = new List<string>();
-            if (!settings.IsEnglishTypoCorrectionAvailable)
-                messages.Add(S("TypoCorrectionUnavailableEnglish"));
-            if (!settings.IsRussianTypoCorrectionAvailable)
-                messages.Add(S("TypoCorrectionUnavailableRussian"));
-            availability.Text = string.Join(Environment.NewLine, messages);
-            availability.IsVisible = messages.Count > 0;
+            englishAvailability.IsVisible = model.Settings is { IsEnglishTypoCorrectionAvailable: false };
+            russianAvailability.IsVisible = model.Settings is { IsRussianTypoCorrectionAvailable: false };
         });
         Toggle(page, SettingToggle.SmartCase, s => s.IsSmartCaseEnabled);
         Toggle(page, SettingToggle.Yoficator, s => s.IsYoficatorEnabled);
@@ -482,18 +708,109 @@ public partial class SettingsWindow : Window
     private UserControl BuildExceptions()
     {
         var page = new ExceptionsPage();
+        PageLink(page, "ShowGameDenials", new(SettingsPage.Exceptions, "GameDenials"));
+        PageLink(page, "ShowWordExceptions", new(SettingsPage.Exceptions, "WordExceptions"));
+        PageLink(page, "ShowLearnedExceptions", new(SettingsPage.Exceptions, "LearnedExceptions"));
+        return page;
+    }
+
+    private UserControl BuildGameDenials()
+    {
+        var page = new GameDenialsPage();
         var denied = ListEntries(page, "GameDenials", s => s.GameModeDeniedApps.Order(), app => app);
         var gameApp = Input(page, "BackgroundExclusionApplication", "GameApplication");
-        Command(page, "DenyGame", () => model.SetGameDeniedAsync(gameApp.Text ?? "", true), () => HasSettings);
+        Command(page, "DenyGame", () => model.SetGameDeniedAsync(gameApp.Text ?? "", true),
+            () => HasSettings && !string.IsNullOrWhiteSpace(gameApp.Text));
+        gameApp.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == TextBox.TextProperty)
+                ReadState();
+        };
+        bool picking = false;
+        var pickerError = Find<TextBlock>(page, "GamePickerError");
+        ActionButton(page, "ChooseGameApplication", async () =>
+        {
+            if (closed)
+                return;
+            picking = true;
+            pickerError.IsVisible = false;
+            ReadState();
+            try
+            {
+                var options = new FilePickerOpenOptions
+                {
+                    Title = S("ChooseGameApplication"),
+                    AllowMultiple = false,
+                    FileTypeFilter = [new FilePickerFileType(S("BackgroundExclusionApplication")) { Patterns = ["*.exe"] }]
+                };
+                var selection = await (OpenApplicationPicker?.Invoke(options) ?? StorageProvider.OpenFilePickerAsync(options));
+                string? selectedName = null;
+                foreach (var file in selection)
+                {
+                    using (file)
+                    {
+                        if (!closed)
+                        {
+                            string name = file.Name;
+                            if (Path.GetExtension(name).Equals(".exe", StringComparison.OrdinalIgnoreCase))
+                                selectedName = name;
+                        }
+                    }
+                }
+                if (!closed && selectedName is not null)
+                    gameApp.Text = selectedName;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or
+                NotSupportedException or Win32Exception or COMException)
+            {
+                if (!closed)
+                {
+                    pickerError.Text = S("ApplicationPickerFailed");
+                    pickerError.IsVisible = true;
+                }
+            }
+            finally
+            {
+                picking = false;
+                if (!closed)
+                    ReadState();
+            }
+        }, () => HasSettings && !picking);
         Command(page, "RestoreGameRecognition", () => model.SetGameDeniedAsync(denied.Selected!, false), () => denied.HasSelection);
+        return page;
+    }
+
+    private UserControl BuildWordExceptions()
+    {
+        var page = new WordExceptionsPage();
         var word = Input(page, "Word", "NewWordException");
         var words = ListEntries(page, "WordExceptions", s => s.WordExceptions.Order(), value => value);
+        Command(page, "AddWordException", () => model.AddWordExceptionAsync(word.Text ?? ""),
+            () => HasSettings && !string.IsNullOrWhiteSpace(word.Text));
+        word.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == TextBox.TextProperty)
+                ReadState();
+        };
+        Command(page, "RemoveWordException", () => model.RemoveWordExceptionAsync(words.Selected!), () => words.HasSelection);
+        return page;
+    }
+
+    private UserControl BuildLearnedExceptions()
+    {
+        var page = new LearnedExceptionsPage();
         var learned = ListEntries(page, "LearnedExceptions", s => s.AutoLearned.OrderBy(entry => entry.Key),
             entry => $"{entry.Key}  →  {entry.Value}", entry => entry.Key);
-        Command(page, "AddWordException", () => model.AddWordExceptionAsync(word.Text ?? ""), () => HasSettings);
-        Command(page, "RemoveWordException", () => model.RemoveWordExceptionAsync(words.Selected!), () => words.HasSelection);
-        Command(page, "RemoveLearnedException", () => model.RemoveLearnedExceptionAsync(learned.Selected.Key), () => learned.HasSelection);
-        ActionButton(page, "ClearLearnedExceptions", () => Ask("DeleteLearnedExceptionsConfirmation", model.ClearLearnedExceptionsAsync), () => learned.Count > 0);
+        ActionButton(page, "RemoveLearnedException", async () =>
+        {
+            var selected = learned.Selected;
+            int revision = learned.Revision;
+            await Ask(Find<Button>(page, "RemoveLearnedException"), "DeleteLearnedExceptionConfirmation",
+                "DeleteLearnedException", () => model.RemoveLearnedExceptionAsync(selected.Key),
+                () => learned.Revision == revision);
+        }, () => learned.HasSelection);
+        ConfirmClearList(page, "ClearLearnedExceptions", "DeleteLearnedExceptionsConfirmation", "DeleteLearnedExceptions",
+            model.ClearLearnedExceptionsAsync, learned);
         return page;
     }
 
@@ -501,18 +818,89 @@ public partial class SettingsWindow : Window
     {
         var page = new LearningPage();
         Toggle(page, SettingToggle.Learning, s => s.IsLearningEnabled);
-        ActionButton(page, "ShowPersonalWords", () =>
-        {
-            var window = new DictionaryWindow(model, commands);
-            _ = window.ShowDialog(this);
-        }, () => HasSettings);
+        PageLink(page, "ShowPersonalWords", new(SettingsPage.Learning, "PersonalWords"));
         return page;
+    }
+
+    private void PageLink(UserControl page, string name, Destination destination) =>
+        ActionButton(page, name, () => NavigateToDestination(destination), () => HasSettings);
+
+    private UserControl BuildPersonalWords()
+    {
+        var page = new PersonalWordsPage();
+        var language = Choice(page, "DictionaryLanguage");
+        language.ItemsSource = new[]
+        {
+            new ChoiceOption(null, S("AllDictionaryLanguages")),
+            new ChoiceOption(nameof(Language.English), S("LanguageEnglish")),
+            new ChoiceOption(nameof(Language.Russian), S("LanguageRussian"))
+        };
+        language.SelectedIndex = 0;
+        var entries = ListEntries(page, "DictionaryEntries", s => s.Vocabulary, row => row.Word,
+            row => (row.Word, row.Language), labelKey: "PersonalWords",
+            additionalFilter: row => SelectedId(language) is not { } id || row.Language.ToString() == id,
+            filterControl: language);
+        entries.List.ItemTemplate = new FuncDataTemplate<DictionaryWordRow>((row, _) => row is null ? Text() : FormatWord(row));
+        entries.List.ContainerPrepared += (_, args) =>
+        {
+            if (args.Container is ListBoxItem { Content: DictionaryWordRow row } item)
+            {
+                var (languageName, manual, automatic) = WordDetails(row);
+                AutomationProperties.SetName(item, $"{row.Word}, {languageName}, {manual}, {automatic}");
+            }
+        };
+        entries.List.ContainerClearing += (_, args) => args.Container.ClearValue(AutomationProperties.NameProperty);
+        ActionButton(page, "DeleteWord", async () =>
+        {
+            var selected = entries.Selected;
+            int revision = entries.Revision;
+            await Ask(Find<Button>(page, "DeleteWord"), "DeleteWordConfirmation", "DeleteWordAction",
+                () => model.DeleteWordAsync(selected.Word, selected.Language),
+                () => entries.Revision == revision);
+        }, () => entries.HasSelection);
+        ConfirmClearList(page, "ClearWords", "DeleteWordsConfirmation", "DeleteWordsAction", model.ClearWordsAsync, entries);
+        return page;
+    }
+
+    private Control FormatWord(DictionaryWordRow row)
+    {
+        var (language, manual, automatic) = WordDetails(row);
+        var word = Text(row.Word);
+        word.FontWeight = FontWeight.SemiBold;
+        var details = new WrapPanel
+        {
+            ItemSpacing = 12,
+            LineSpacing = 2,
+            Children =
+            {
+                Text(language),
+                Text(manual),
+                Text(automatic)
+            }
+        };
+        return new StackPanel { Spacing = 2, Children = { word, details } };
+    }
+
+    private (string Language, string Manual, string Automatic) WordDetails(DictionaryWordRow row) =>
+        (S(row.Language == Language.English ? "LanguageEnglish" : "LanguageRussian"),
+            $"{S("VocabularyManualSource")}: {row.ManualCount.ToString(model.Strings.Culture)}",
+            $"{S("VocabularyAutomaticSource")}: {row.AutomaticCount.ToString(model.Strings.Culture)}");
+
+    private void ConfirmClearList<T>(UserControl page, string name, string warning, string actionKey,
+        Func<ValueTask<bool>> action, ListEditor<T> editor)
+    {
+        ActionButton(page, name, async () =>
+        {
+            int revision = editor.Revision;
+            await Ask(Find<Button>(page, name), warning, actionKey, action,
+                () => editor.Revision == revision, editor.Count);
+        }, () => editor.Count > 0);
     }
 
     private UserControl BuildInterface()
     {
         var page = new InterfacePage();
-        var theme = Choice(page, "Theme", "ThemeChoice");
+        var theme = LabeledInput<ComboBox>(page, "Theme", "ThemeChoice");
         var themes = Enum.GetValues<ThemePreference>().Select(value => new ChoiceOption(value.ToString(), S($"Theme{value}"))).ToArray();
         var language = Choice(page, "InterfaceLanguage", "InterfaceLanguageChoice");
         var languages = Enum.GetValues<InterfaceLanguage>()
@@ -533,7 +921,6 @@ public partial class SettingsWindow : Window
     private UserControl BuildSounds()
     {
         var page = new SoundsPage();
-        Func<string> soundName;
         bool hasSoundChoices = !model.SoundChoices.IsEmpty;
         var picker = Choice(page, "LayoutSoundName");
         var input = Input(page, "LayoutSoundName", "LegacyLayoutSoundName");
@@ -552,8 +939,7 @@ public partial class SettingsWindow : Window
                         string.Format(S("SoundChoiceLegacy"), settings.LayoutSoundName))).ToArray();
                 SetOptions(picker, options, settings.LayoutSoundName, preserveDraft: false);
             });
-            soundName = () => SelectedId(picker) ?? "";
-            ApplySelection(picker, () => model.SetSoundAsync(soundName()));
+            ApplySelection(picker, () => model.SetSoundAndPreviewAsync(SelectedId(picker)!));
         }
         else
         {
@@ -566,13 +952,83 @@ public partial class SettingsWindow : Window
                     input.Text = lastSound;
                 }
             });
-            soundName = () => input.Text ?? "";
-            async Task ApplySoundInputAsync()
+            string SoundName() => input.Text ?? "";
+            bool HasDraft() => model.Settings is { } settings && SoundName() != settings.LayoutSoundName;
+            Task<bool>? applyingSound = null;
+            Task<bool> ApplySoundInputAsync()
             {
-                if (!readingSnapshot && CanEdit && HasSettings && soundName() != model.Settings!.LayoutSoundName)
-                    await ExecuteAsync(() => model.SetSoundAsync(soundName()));
+                if (applyingSound is { IsCompleted: false })
+                    return applyingSound;
+                if (!HasDraft())
+                    return Task.FromResult(true);
+                if (readingSnapshot || closed || commands.IsClosing)
+                    return Task.FromResult(false);
+                return applyingSound = CommitSoundInputAsync(SoundName());
             }
-            input.LostFocus += async (_, _) => await ApplySoundInputAsync();
+            async Task<bool> CommitSoundInputAsync(string name)
+            {
+                // Принятую при переходе команду учитываем и после закрытия окна.
+                bool applied = await commands.RunAsync(async () =>
+                {
+                    while (model.IsBusy)
+                    {
+                        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        void ModelIdle(object? sender, PropertyChangedEventArgs args)
+                        {
+                            if (args.PropertyName == nameof(SettingsViewModel.IsBusy) && !model.IsBusy)
+                                idle.TrySetResult();
+                        }
+                        model.PropertyChanged += ModelIdle;
+                        try { await idle.Task; }
+                        finally { model.PropertyChanged -= ModelIdle; }
+                    }
+                    return await model.SetSoundAndPreviewAsync(name);
+                });
+                if (!closed)
+                {
+                    ReadSnapshot();
+                    ReadState();
+                }
+                // Ошибка записи после мутации обрабатывается существующим повтором сохранения.
+                return applied || model.Settings?.LayoutSoundName == name;
+            }
+            applyLegacySound = ApplySoundInputAsync;
+            void ApplyAfterFocusChange(FocusChangedEventArgs e)
+            {
+                if (readingState || readingSnapshot || closed || commands.IsClosing || confirmationDialog is not null ||
+                    !HasDraft() || e.NewFocusedElement == input)
+                    return;
+                // Команда отключает редактируемые контролы, поэтому начинаем её после смены фокуса.
+                Dispatcher.UIThread.Post(async () =>
+                {
+                    var focused = FocusManager?.GetFocusedElement();
+                    if (focused != input)
+                        await ApplySoundInputAsync();
+                });
+            }
+            bool focusLostDuringSync = false;
+            input.LostFocus += (_, e) =>
+            {
+                if (readingState || readingSnapshot)
+                    focusLostDuringSync = HasDraft();
+                else
+                    ApplyAfterFocusChange(e);
+            };
+            // Обновление хоста может снять фокус при отключении поля; принимаем черновик при следующем переходе.
+            GotFocus += (_, e) =>
+            {
+                if (!focusLostDuringSync || readingState || readingSnapshot || !input.IsEffectivelyVisible)
+                    return;
+                focusLostDuringSync = false;
+                ApplyAfterFocusChange(e);
+            };
+            Closing += (_, e) =>
+            {
+                if (commands.IsClosing && HasDraft())
+                    e.Cancel = true;
+                else
+                    _ = ApplySoundInputAsync();
+            };
             input.KeyDown += async (_, e) =>
             {
                 if (e.Key == Key.Enter)
@@ -582,25 +1038,33 @@ public partial class SettingsWindow : Window
                 }
             };
         }
-        Find<TextBlock>(page, "SoundDescription").IsVisible = hasSoundChoices;
+        var description = Find<TextBlock>(page, "SoundDescription");
+        description.IsVisible = !hasSoundChoices;
         Toggle(page, SettingToggle.Sound, s => s.IsSoundEnabled);
         StateText(page, "SoundState", () => model.SoundStatus);
-        Command(page, "PreviewSound", () => model.PreviewSoundAsync(soundName()), () => model.CanPreviewSound);
+        stateReaders.Add(() => Find<TextBlock>(page, "SoundState").IsVisible = !model.CanPreviewSound);
         return page;
     }
 
     private UserControl BuildUpdates(Func<Task>? requestExit)
     {
         var page = new UpdatesPage();
-        StateText(page, "UpdateState", () => model.UpdatesStatus);
+        StateText(page, "UpdateVersion", () => $"{S("UpdateRunningVersion")}: {model.RunningUpdateVersion ?? version.ToString()}");
+        StateText(page, "UpdateLastCheck", () => $"{S("UpdateLastSuccessfulCheck")}: {model.Settings?.UpdatesLastCheckAt?.ToLocalTime().ToString("g", model.Strings.Culture) ?? S("UnknownValue")}");
+        StateText(page, "UpdateState", () => model.UpdateStatusDetail);
         Toggle(page, SettingToggle.UpdatesAutoCheck, s => s.UpdatesAutoCheck);
         Command(page, "CheckUpdates", model.CheckForUpdatesAsync, () => model.CanCheckForUpdates);
         var install = ActionButton(page, "InstallUpdate", async () =>
         {
+            if (!CanEdit)
+                return;
             string? offerId = model.UpdateOfferId;
             if (!await commands.RunAsync(() => model.InstallUpdateAsync(offerId)) || closed || commands.IsClosing)
                 return;
-            if (await ConfirmDownloadedUpdateAsync() && requestExit is not null)
+            bool installNow = await ShowConfirmationAsync("UpdateInstallConfirmationDialog", "Updates", "InstallUpdateConfirmation",
+                "InstallUpdateNow", "InstallUpdateLater", "InstallUpdateNow", "InstallUpdateLater");
+            RestoreConfirmationFocus(Find<Button>(page, "InstallUpdate"));
+            if (installNow && !closed && !commands.IsClosing && requestExit is not null)
                 await requestExit();
         }, () => model.CanInstallUpdate);
         var check = Find<Button>(page, "CheckUpdates");
@@ -611,7 +1075,7 @@ public partial class SettingsWindow : Window
         stateReaders.Add(() =>
         {
             bool working = model.IsBusy || model.IsUpdateInProgress;
-            progress.IsVisible = working;
+            progress.IsVisible = model.IsUpdateInProgress;
             autoCheck.IsVisible = !working;
             check.IsVisible = !working && !commands.IsClosing && model.CanCheckForUpdates;
             install.IsVisible = !working && !commands.IsClosing && model.CanInstallUpdate;
@@ -620,21 +1084,33 @@ public partial class SettingsWindow : Window
         return page;
     }
 
-    private async Task<bool> ConfirmDownloadedUpdateAsync()
+    private async Task<bool> ShowConfirmationAsync(string name, string titleKey, string warningKey, string actionKey,
+        string cancelKey, string confirmName, string cancelName, Func<Task>? runConfirmed = null,
+        Func<bool>? valid = null, int? count = null)
     {
+        if (!CanEdit || closed)
+            return false;
+        string description = count is { } total ? string.Format(model.Strings.Culture, S(warningKey), total) : S(warningKey);
+        var warning = Text(description);
+        warning.Name = "ConfirmationText";
+        AutomationProperties.SetLiveSetting(warning, AutomationLiveSetting.Assertive);
         var now = new Button
         {
-            Name = "InstallUpdateNow",
-            Content = S("InstallUpdateNow"),
-            Classes = { "accent" },
-            IsDefault = true
+            Name = confirmName,
+            Content = S(actionKey),
+            Classes = { "accent", "settingAction" }
         };
         var later = new Button
         {
-            Name = "InstallUpdateLater",
-            Content = S("InstallUpdateLater"),
-            IsCancel = true
+            Name = cancelName,
+            Content = S(cancelKey),
+            IsCancel = true,
+            Classes = { "settingAction" }
         };
+        AutomationProperties.SetLabeledBy(now, warning);
+        AutomationProperties.SetLabeledBy(later, warning);
+        AutomationProperties.SetName(now, $"{S(actionKey)}: {description}");
+        AutomationProperties.SetName(later, $"{S(cancelKey)}: {description}");
         var buttons = new WrapPanel
         {
             HorizontalAlignment = HorizontalAlignment.Right,
@@ -644,8 +1120,8 @@ public partial class SettingsWindow : Window
         };
         var dialog = new Window
         {
-            Name = "UpdateInstallConfirmationDialog",
-            Title = S("Updates"),
+            Name = name,
+            Title = S(titleKey),
             Width = 440,
             SizeToContent = SizeToContent.Height,
             CanResize = false,
@@ -657,12 +1133,61 @@ public partial class SettingsWindow : Window
             {
                 Margin = new Thickness(16),
                 Spacing = 12,
-                Children = { Text(S("InstallUpdateConfirmation")), buttons }
+                Children = { warning, buttons }
             }
         };
-        now.Click += (_, _) => dialog.Close(true);
+        bool accepted = false;
+        Task? execution = null;
+        now.Click += (_, _) =>
+        {
+            if (accepted || model.IsBusy || commands.IsClosing || closed)
+                return;
+            if (valid?.Invoke() == false)
+            {
+                dialog.Close(false);
+                return;
+            }
+            accepted = true;
+            confirmationValid = null;
+            // Команда принимается до восстановления активности окна, которое может запустить обновление состояния.
+            execution = runConfirmed?.Invoke();
+            if (dialog.IsVisible)
+                dialog.Close(true);
+        };
         later.Click += (_, _) => dialog.Close(false);
-        return await dialog.ShowDialog<bool>(this);
+        dialog.AddHandler(KeyDownEvent, (_, args) =>
+        {
+            if (args.Key == Key.Escape)
+            {
+                args.Handled = true;
+                dialog.Close(false);
+            }
+        }, RoutingStrategies.Tunnel);
+        dialog.Opened += (_, _) =>
+        {
+            ApplyContrast(dialog);
+            later.Focus(NavigationMethod.Tab);
+        };
+        confirmationDialog = dialog;
+        confirmationAccept = now;
+        confirmationValid = valid;
+        ReadState();
+        bool confirmed;
+        try
+        {
+            confirmed = await dialog.ShowDialog<bool>(this);
+        }
+        finally
+        {
+            confirmationDialog = null;
+            confirmationAccept = null;
+            confirmationValid = null;
+            if (!closed)
+                ReadState();
+        }
+        if (execution is not null)
+            await execution;
+        return confirmed;
     }
 
     private UserControl BuildAbout()
@@ -673,12 +1198,38 @@ public partial class SettingsWindow : Window
     }
 
     private ListEditor<T> ListEntries<T>(UserControl page, string key, Func<SettingsSnapshot, IEnumerable<T>> read,
-        Func<T, string> display, Func<T, object?>? identity = null)
+        Func<T, string> display, Func<T, object?>? identity = null, string? labelKey = null,
+        Predicate<T>? additionalFilter = null, ComboBox? filterControl = null)
     {
-        var editor = new ListEditor<T>(Label(Find<ListBox>(page, $"{key}List"), S(key)),
-            Find<TextBlock>(page, $"{key}Empty"), display, identity ?? (value => value));
+        var empty = Find<TextBlock>(page, $"{key}Empty");
+        var editor = new ListEditor<T>(Label(Find<ListBox>(page, $"{key}List"), S(labelKey ?? key)),
+            empty, display, identity ?? (value => value));
+        var search = Label(Find<TextBox>(page, $"{key}Search"), S("ListSearch"));
+        AutomationProperties.SetLabeledBy(search, Find<TextBlock>(page, $"{key}SearchLabel"));
+        var count = Find<TextBlock>(page, $"{key}Count");
+        AutomationProperties.SetLiveSetting(count, AutomationLiveSetting.Polite);
+        void ApplyFilter()
+        {
+            string query = search.Text?.Trim() ?? "";
+            editor.SetFilter(item => display(item).Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                (additionalFilter?.Invoke(item) ?? true));
+            ReadState();
+        }
+        search.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == TextBox.TextProperty)
+                ApplyFilter();
+        };
+        if (filterControl is not null)
+            filterControl.SelectionChanged += (_, _) => ApplyFilter();
         snapshotReaders.Add(() => editor.SetItems(model.Settings is { } settings ? read(settings) : []));
-        stateReaders.Add(() => editor.List.IsEnabled = CanEdit && HasSettings);
+        stateReaders.Add(() =>
+        {
+            editor.List.IsEnabled = CanEdit && HasSettings;
+            search.IsEnabled = CanEdit && HasSettings;
+            count.Text = string.Format(model.Strings.Culture, S("ListCount"), editor.VisibleCount, editor.Count);
+            empty.Text = S(editor.Count == 0 ? "EmptyList" : "ListNoResults");
+        });
         editor.List.SelectionChanged += (_, _) => ReadState();
         return editor;
     }

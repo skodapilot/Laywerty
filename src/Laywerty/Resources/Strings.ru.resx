@@ -6,18 +6,27 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
   <data name="AppName" xml:space="preserve"><value>Laywerty</value></data>
   <data name="SettingsTitle" xml:space="preserve"><value>Настройки</value></data>
+  <data name="NavigateBack" xml:space="preserve"><value>Назад</value></data>
+  <data name="NavigateForward" xml:space="preserve"><value>Вперёд</value></data>
+  <data name="SwitchOn" xml:space="preserve"><value>Вкл.</value></data>
+  <data name="SwitchOff" xml:space="preserve"><value>Выкл.</value></data>
+  <data name="AutoSwitchDescription" xml:space="preserve"><value>Автоматически исправлять слова, набранные в неверной раскладке.</value></data>
+  <data name="AutoStartDescription" xml:space="preserve"><value>При входе в Windows.</value></data>
+  <data name="UpdatesAutoCheckDescription" xml:space="preserve"><value>Только проверка. Скачивание — по вашей команде.</value></data>
+  <data name="GameDenialsDescription" xml:space="preserve"><value>Приложения, в которых отключены исправления и горячие клавиши Laywerty.</value></data>
+  <data name="WordExceptionsDescription" xml:space="preserve"><value>Слова, которые не нужно исправлять автоматически.</value></data>
   <data name="AppDescription" xml:space="preserve"><value>Утилита для автоматического переключения раскладки клавиатуры.</value></data>
-  <data name="RuntimeInactive" xml:space="preserve"><value>Фоновая обработка не запущена</value></data>
-  <data name="RuntimeActive" xml:space="preserve"><value>Активно — автопереключение включено</value></data>
-  <data name="RuntimeManualOnly" xml:space="preserve"><value>Активно — автопереключение выключено</value></data>
+  <data name="RuntimeInactive" xml:space="preserve"><value>Исправления недоступны</value></data>
+  <data name="RuntimeActive" xml:space="preserve"><value>Автоматический режим</value></data>
+  <data name="RuntimeManualOnly" xml:space="preserve"><value>Ручной режим</value></data>
   <data name="TrayModeAutomatic" xml:space="preserve"><value>Автоматический</value></data>
   <data name="TrayModeManual" xml:space="preserve"><value>Ручной</value></data>
   <data name="BackgroundInputAvailable" xml:space="preserve"><value>Исправление текста в других приложениях доступно.</value></data>
-  <data name="BackgroundInputUnavailable" xml:space="preserve"><value>Исправление текста в других приложениях недоступно: фоновая обработка не запущена.</value></data>
+  <data name="BackgroundInputUnavailable" xml:space="preserve"><value>Текст в других приложениях не исправляется.</value></data>
   <data name="ElevatedHostTitle" xml:space="preserve"><value>Laywerty запущена с повышенными правами</value></data>
-  <data name="ElevatedHostWarning" xml:space="preserve"><value>Laywerty запущена с правами администратора. В этом режиме фоновая обработка не работает, поэтому текст в других приложениях не исправляется. Запустите Laywerty снова от обычного пользователя, без прав администратора.</value></data>
+  <data name="ElevatedHostWarning" xml:space="preserve"><value>При запуске Laywerty от имени администратора текст в других приложениях не исправляется. Перезапустите Laywerty без прав администратора.</value></data>
   <data name="AutoSwitch" xml:space="preserve"><value>Автопереключение</value></data>
-  <data name="Layouts" xml:space="preserve"><value>Раскладки клавиатуры</value></data>
+  <data name="Layouts" xml:space="preserve"><value>Раскладки</value></data>
   <data name="CurrentLayout" xml:space="preserve"><value>Раскладка программы</value></data>
   <data name="UnknownLayout" xml:space="preserve"><value>Текущая раскладка неизвестна.</value></data>
   <data name="EnglishLayout" xml:space="preserve"><value>Английская раскладка</value></data>
@@ -32,27 +41,31 @@
   <data name="LayoutUnsupported" xml:space="preserve"><value>Неподдерживаемая раскладка</value></data>
   <data name="LayoutAmbiguous" xml:space="preserve"><value>Неоднозначная раскладка</value></data>
   <data name="LayoutPairReady" xml:space="preserve"><value>Английская и русская раскладки выбраны.</value></data>
-  <data name="LayoutPairUnavailable" xml:space="preserve"><value>Выберите установленные поддерживаемые английскую и русскую раскладки.</value></data>
+  <data name="LayoutPairUnavailable" xml:space="preserve"><value>Выберите английскую и русскую раскладки.</value></data>
   <data name="InvalidLayout" xml:space="preserve"><value>Выберите установленную поддерживаемую раскладку нужного языка.</value></data>
   <data name="NoSelection" xml:space="preserve"><value>Не выбрано</value></data>
-  <data name="SingleShift" xml:space="preserve"><value>Single Shift</value></data>
+  <data name="SingleShift" xml:space="preserve"><value>Одиночное нажатие Shift</value></data>
   <data name="SingleShiftDescription" xml:space="preserve"><value>Коротко нажмите и отпустите Shift, чтобы сменить раскладку.</value></data>
-  <data name="SingleShiftDoubleShiftDescription" xml:space="preserve"><value>Если включён Double Shift, переключение ждёт возможного второго нажатия.</value></data>
-  <data name="DoubleShift" xml:space="preserve"><value>Double Shift</value></data>
+  <data name="SingleShiftDoubleShiftDescription" xml:space="preserve"><value>Если включено двойное нажатие Shift, переключение ждёт возможного второго нажатия.</value></data>
+  <data name="DoubleShift" xml:space="preserve"><value>Двойное нажатие Shift</value></data>
   <data name="DoubleShiftDescription" xml:space="preserve"><value>Дважды нажмите Shift, чтобы исправить раскладку последнего набранного слова.</value></data>
   <data name="SplitShift" xml:space="preserve"><value>Левый Shift + правый Shift</value></data>
   <data name="SplitShiftDescription" xml:space="preserve"><value>Нажмите обе клавиши Shift и отпустите их, чтобы включить или выключить автопереключение.</value></data>
   <data name="Corrections" xml:space="preserve"><value>Исправления</value></data>
   <data name="InstantCorrection" xml:space="preserve"><value>Мгновенная коррекция</value></data>
-  <data name="InstantCorrectionDescription" xml:space="preserve"><value>Исправлять слово до пробела, если включено автопереключение.</value></data>
+  <data name="LayoutCorrections" xml:space="preserve"><value>Раскладка клавиатуры</value></data>
+  <data name="SpellingCorrections" xml:space="preserve"><value>Опечатки</value></data>
+  <data name="TextCorrections" xml:space="preserve"><value>Регистр и буква ё</value></data>
+  <data name="InstantCorrectionDescription" xml:space="preserve"><value>Исправлять раскладку до пробела, например ghbdtn → привет.</value></data>
+  <data name="InstantCorrectionRequiresAutoSwitch" xml:space="preserve"><value>Включите автопереключение для мгновенной коррекции.</value></data>
   <data name="TypoCorrection" xml:space="preserve"><value>Исправление опечаток</value></data>
-  <data name="TypoCorrectionDescription" xml:space="preserve"><value>Исправлять очевидные опечатки после пробела</value></data>
-  <data name="TypoCorrectionUnavailableEnglish" xml:space="preserve"><value>Словари исправления опечаток для английского языка недоступны.</value></data>
-  <data name="TypoCorrectionUnavailableRussian" xml:space="preserve"><value>Словари исправления опечаток для русского языка недоступны.</value></data>
+  <data name="TypoCorrectionDescription" xml:space="preserve"><value>Исправлять очевидные опечатки после пробела, например првиет → привет.</value></data>
+  <data name="TypoCorrectionUnavailableEnglish" xml:space="preserve"><value>Английский словарь опечаток недоступен. Опечатки на английском не исправляются.</value></data>
+  <data name="TypoCorrectionUnavailableRussian" xml:space="preserve"><value>Русский словарь опечаток недоступен. Опечатки на русском не исправляются.</value></data>
   <data name="SmartCase" xml:space="preserve"><value>Умный регистр</value></data>
-  <data name="SmartCaseDescription" xml:space="preserve"><value>Исправлять ошибочный регистр и начинать предложения с заглавной буквы.</value></data>
+  <data name="SmartCaseDescription" xml:space="preserve"><value>Исправлять ошибочный регистр (ПРивет → Привет) и начинать предложения с заглавной буквы.</value></data>
   <data name="Yoficator" xml:space="preserve"><value>Ёфикатор</value></data>
-  <data name="YoficatorDescription" xml:space="preserve"><value>Восстанавливать букву ё в известных русских словах.</value></data>
+  <data name="YoficatorDescription" xml:space="preserve"><value>Восстанавливать букву ё в известных русских словах: елка → ёлка.</value></data>
   <data name="ExceptionsTitle" xml:space="preserve"><value>Исключения</value></data>
   <data name="WordExceptions" xml:space="preserve"><value>Слова-исключения</value></data>
   <data name="Word" xml:space="preserve"><value>Слово</value></data>
@@ -60,17 +73,23 @@
   <data name="ApplicationIdentifier" xml:space="preserve"><value>Идентификатор приложения</value></data>
   <data name="InvalidApplication" xml:space="preserve"><value>Введите допустимый идентификатор приложения.</value></data>
   <data name="LearnedExceptions" xml:space="preserve"><value>Авто-исключения</value></data>
-  <data name="LearnedExceptionsDescription" xml:space="preserve"><value>Ранее изученные исключения. Они сохранены для совместимости и могут быть удалены.</value></data>
+  <data name="LearnedExceptionsDescription" xml:space="preserve"><value>Слова, которые не исправляются автоматически при включённом персональном обучении.</value></data>
   <data name="Original" xml:space="preserve"><value>Исходное слово</value></data>
   <data name="Correction" xml:space="preserve"><value>Исправление</value></data>
   <data name="PersonalWords" xml:space="preserve"><value>Личный словарь</value></data>
-  <data name="PersonalWordsDescription" xml:space="preserve"><value>Слова из ручных исправлений и автообучения с числом подтверждений по каждому источнику.</value></data>
+  <data name="PersonalWordsDescription" xml:space="preserve"><value>Слова из ручных исправлений и автообучения.</value></data>
   <data name="VocabularyManualSource" xml:space="preserve"><value>Вручную</value></data>
   <data name="VocabularyAutomaticSource" xml:space="preserve"><value>Автообучение</value></data>
   <data name="InvalidVocabulary" xml:space="preserve"><value>Выберите допустимую запись словаря.</value></data>
-  <data name="DeleteWordsConfirmation" xml:space="preserve"><value>Удалить все слова в этом списке? Отменить действие нельзя.</value></data>
-  <data name="DeleteLearnedExceptionsConfirmation" xml:space="preserve"><value>Удалить все авто-исключения?</value></data>
-  <data name="GameDenials" xml:space="preserve"><value>Приложения, исключённые из фоновой обработки</value></data>
+  <data name="DeleteWordsConfirmation" xml:space="preserve"><value>Удалить все записи личного словаря ({0}), включая скрытые фильтрами? Отменить действие нельзя.</value></data>
+  <data name="DeleteLearnedExceptionsConfirmation" xml:space="preserve"><value>Удалить все авто-исключения ({0}), включая скрытые поиском? Отменить действие нельзя.</value></data>
+  <data name="DeleteWordsAction" xml:space="preserve"><value>Удалить все слова</value></data>
+  <data name="DeleteWordAction" xml:space="preserve"><value>Удалить слово</value></data>
+  <data name="DeleteWordConfirmation" xml:space="preserve"><value>Удалить выбранное слово? Отменить действие нельзя.</value></data>
+  <data name="DeleteLearnedExceptions" xml:space="preserve"><value>Удалить все авто-исключения</value></data>
+  <data name="DeleteLearnedException" xml:space="preserve"><value>Удалить авто-исключение</value></data>
+  <data name="DeleteLearnedExceptionConfirmation" xml:space="preserve"><value>Удалить выбранное авто-исключение?</value></data>
+  <data name="GameDenials" xml:space="preserve"><value>Исключённые приложения</value></data>
   <data name="BackgroundExclusionApplication" xml:space="preserve"><value>Имя исполняемого файла</value></data>
   <data name="DenyGame" xml:space="preserve"><value>Исключить приложение</value></data>
   <data name="RestoreGameRecognition" xml:space="preserve"><value>Удалить исключение</value></data>
@@ -79,10 +98,10 @@
   <data name="ThemeLight" xml:space="preserve"><value>Светлая</value></data>
   <data name="ThemeDark" xml:space="preserve"><value>Тёмная</value></data>
   <data name="Sound" xml:space="preserve"><value>Звуки</value></data>
-  <data name="SoundDescription" xml:space="preserve"><value>Воспроизводить звук при включении или выключении автопереключения. Фоновые исправления и смена раскладки пока не сопровождаются звуком.</value></data>
-  <data name="LayoutSoundName" xml:space="preserve"><value>Мелодия переключения автокоррекции</value></data>
+  <data name="SoundDescription" xml:space="preserve"><value>Звук только при включении и выключении автопереключения.</value></data>
+  <data name="LayoutSoundName" xml:space="preserve"><value>Мелодия автопереключения</value></data>
   <data name="PreviewSound" xml:space="preserve"><value>Послушать звук</value></data>
-  <data name="SoundPreviewed" xml:space="preserve"><value>Запрос воспроизведения звука выполнен.</value></data>
+  <data name="SoundPreviewed" xml:space="preserve"><value>Звук выбран.</value></data>
   <data name="SoundPreviewSilent" xml:space="preserve"><value>Выбран режим без звука.</value></data>
   <data name="SoundUnavailable" xml:space="preserve"><value>Прослушивание звука недоступно.</value></data>
   <data name="SoundAvailable" xml:space="preserve"><value>Прослушивание звука доступно.</value></data>
@@ -92,20 +111,28 @@
   <data name="SoundChoicePing" xml:space="preserve"><value>Ping — Звук вопроса</value></data>
   <data name="SoundChoiceBasso" xml:space="preserve"><value>Basso — Звук предупреждения</value></data>
   <data name="SoundChoiceLegacy" xml:space="preserve"><value>{0} — Звук по умолчанию (Pop)</value></data>
-  <data name="SoundSystemDescription" xml:space="preserve"><value>Звуки зависят от системной звуковой схемы и громкости уведомлений. Некоторые системные звуки могут отсутствовать.</value></data>
-  <data name="InvalidSound" xml:space="preserve"><value>Введите допустимое название звука.</value></data>
+  <data name="SoundLegacyDescription" xml:space="preserve"><value>Введите название звука и нажмите Enter.</value></data>
+  <data name="InvalidSound" xml:space="preserve"><value>Введите допустимое название звука (1–100 символов).</value></data>
   <data name="Statistics" xml:space="preserve"><value>Статистика</value></data>
   <data name="AutoSwitchCount" xml:space="preserve"><value>Автопереключения</value></data>
   <data name="TypoFixCount" xml:space="preserve"><value>Исправленные опечатки</value></data>
   <data name="ShiftSwitchCount" xml:space="preserve"><value>Переключения горячими клавишами</value></data>
   <data name="ManualSwitchCount" xml:space="preserve"><value>Ручные исправления раскладки</value></data>
   <data name="EstimatedHours" xml:space="preserve"><value>Примерно сэкономлено часов</value></data>
+  <data name="StatisticsSummary" xml:space="preserve"><value>Общие показатели</value></data>
+  <data name="StatisticsEvents" xml:space="preserve"><value>События</value></data>
+  <data name="StatisticsDetails" xml:space="preserve"><value>По типам событий</value></data>
+  <data name="StatisticsEstimateDescription" xml:space="preserve"><value>Верхняя оценка экономии времени.</value></data>
+  <data name="UnknownValue" xml:space="preserve"><value>Неизвестно</value></data>
   <data name="FirstLaunch" xml:space="preserve"><value>С первого запуска</value></data>
   <data name="ResetStatistics" xml:space="preserve"><value>Сбросить статистику</value></data>
   <data name="ResetStatisticsConfirmation" xml:space="preserve"><value>Сбросить всю локальную статистику?</value></data>
-  <data name="AutoStart" xml:space="preserve"><value>Запускать при входе в систему</value></data>
-  <data name="AutoStartUnavailable" xml:space="preserve"><value>Автозапуск недоступен в текущем режиме запуска.</value></data>
-  <data name="StartupFailed" xml:space="preserve"><value>Не удалось запустить программу. Проверьте локальные настройки, данные обучения и словари EN/RU. Перезапись для восстановления не выполнялась.</value></data>
+  <data name="AutoStart" xml:space="preserve"><value>Автозапуск</value></data>
+  <data name="AutoStartUnavailable" xml:space="preserve"><value>Автозапуск недоступен.</value></data>
+  <data name="StartupFailed" xml:space="preserve"><value>Не удалось запустить Laywerty.</value></data>
+  <data name="LocalDataRecovered" xml:space="preserve"><value>Повреждённые данные сохранены отдельно. Восстановлены значения по умолчанию.</value></data>
+  <data name="LocalDataSessionOnly" xml:space="preserve"><value>Часть локальных данных недоступна. Изменения в этих данных действуют только до выхода из программы.</value></data>
+  <data name="BaseDictionaryUnavailable" xml:space="preserve"><value>Базовый словарь английского и русского языков недоступен. Восстановите словарь и перезапустите Laywerty, чтобы исправлять текст в других приложениях.</value></data>
   <data name="StartupOptionsInvalid" xml:space="preserve"><value>Недопустимые параметры запуска.</value></data>
   <data name="AlreadyRunning" xml:space="preserve"><value>Для этой папки данных программа уже запущена.</value></data>
   <data name="Updates" xml:space="preserve"><value>Обновления</value></data>
@@ -127,6 +154,7 @@
   <data name="UpdateRuntimeRestartRequired" xml:space="preserve"><value>Требуется перезапуск</value></data>
   <data name="UpdateOfferedVersion" xml:space="preserve"><value>Доступна версия</value></data>
   <data name="UpdateRunningVersion" xml:space="preserve"><value>Текущая версия</value></data>
+  <data name="UpdateLastSuccessfulCheck" xml:space="preserve"><value>Последняя успешная проверка</value></data>
   <data name="UpdateCommittedVersion" xml:space="preserve"><value>Установленная версия</value></data>
   <data name="InstallUpdateConfirmation" xml:space="preserve"><value>Обновление скачано. Установить сейчас?</value></data>
   <data name="InstallUpdateNow" xml:space="preserve"><value>Установить сейчас</value></data>
@@ -150,7 +178,8 @@
   <data name="BackupIdentifierLearnedWordOriginApp" xml:space="preserve"><value>Приложение, в котором выучено слово</value></data>
   <data name="Ready" xml:space="preserve"><value>Готово.</value></data>
   <data name="Saved" xml:space="preserve"><value>Настройки сохранены.</value></data>
-  <data name="SaveFailed" xml:space="preserve"><value>Изменения могли примениться в этом сеансе, но сохранить их не удалось. Повторите сохранение.</value></data>
+  <data name="UnsavedChanges" xml:space="preserve"><value>Есть несохранённые изменения.</value></data>
+  <data name="SaveFailed" xml:space="preserve"><value>Не удалось сохранить изменения. Повторите сохранение через меню значка в трее.</value></data>
   <data name="RefreshFailed" xml:space="preserve"><value>Не удалось обновить настройки. Откройте окно настроек повторно.</value></data>
   <data name="OperationFailed" xml:space="preserve"><value>Не удалось выполнить действие.</value></data>
   <data name="OperationRejected" xml:space="preserve"><value>Действие отклонено.</value></data>
@@ -166,15 +195,33 @@
   <data name="Confirm" xml:space="preserve"><value>Подтвердить</value></data>
   <data name="Close" xml:space="preserve"><value>Закрыть</value></data>
   <data name="EmptyList" xml:space="preserve"><value>Пока пусто.</value></data>
+  <data name="ListSearch" xml:space="preserve"><value>Поиск по списку</value></data>
+  <data name="ListCount" xml:space="preserve"><value>Показано {0} из {1}</value></data>
+  <data name="ListNoResults" xml:space="preserve"><value>Ничего не найдено. Измените или сбросьте фильтры.</value></data>
+  <data name="DictionaryLanguage" xml:space="preserve"><value>Язык</value></data>
+  <data name="AllDictionaryLanguages" xml:space="preserve"><value>Все языки</value></data>
+  <data name="ChooseGameApplication" xml:space="preserve"><value>Выбрать файл .exe…</value></data>
+  <data name="ApplicationPickerFailed" xml:space="preserve"><value>Не удалось открыть диалог выбора файла. Введите имя файла вручную.</value></data>
   <data name="About" xml:space="preserve"><value>О программе</value></data>
+  <data name="AboutCredits" xml:space="preserve"><value>Авторство и лицензии</value></data>
+  <data name="AboutAuthor" xml:space="preserve"><value>Laywerty: Anton Shirokov (MIT).</value></data>
+  <data name="AboutUpstream" xml:space="preserve"><value>Независимая реализация Qwerty Switcher Александра Шульгина для Windows.</value></data>
+  <data name="AboutLicenses" xml:space="preserve"><value>Qwerty Switcher — MIT; Inter — SIL OFL 1.1; Interop.UIAutomationClient — MIT; Lucide — ISC и MIT.</value></data>
+  <data name="AboutHelpTitle" xml:space="preserve"><value>Справка</value></data>
+  <data name="AboutHelpLink" xml:space="preserve"><value>Руководство пользователя</value></data>
   <data name="Version" xml:space="preserve"><value>Версия</value></data>
   <data name="Exit" xml:space="preserve"><value>Завершить работу</value></data>
   <data name="ShowSettings" xml:space="preserve"><value>Настройки</value></data>
-  <data name="General" xml:space="preserve"><value>Общие</value></data>
+  <data name="General" xml:space="preserve"><value>Обзор</value></data>
+  <data name="OverviewMainSettings" xml:space="preserve"><value>Основные настройки</value></data>
+  <data name="OverviewHotkeys" xml:space="preserve"><value>Горячие клавиши</value></data>
   <data name="PreferredLayouts" xml:space="preserve"><value>Предпочитаемые раскладки</value></data>
+  <data name="BackToSection" xml:space="preserve"><value>Вернуться в раздел</value></data>
+  <data name="LayoutChoiceUnavailable" xml:space="preserve"><value>Добавьте поддерживаемые английскую и русскую раскладки в настройках Windows.</value></data>
   <data name="StatisticsUnits" xml:space="preserve"><value>Количество / примерная экономия часов</value></data>
   <data name="EntryCount" xml:space="preserve"><value>Записей</value></data>
   <data name="LearningTitle" xml:space="preserve"><value>Словари</value></data>
   <data name="Learning" xml:space="preserve"><value>Персональное обучение</value></data>
-  <data name="LearningDescription" xml:space="preserve"><value>Запоминать завершённые слова и обратную связь. После нежелательного исправления нажмите Ctrl+Z или удалите и повторно введите исходное слово. Персональный словарь хранится на этом устройстве.</value></data>
+  <data name="LearningDescription" xml:space="preserve"><value>Запоминать слова и ваши исправления. После нежелательного исправления нажмите Ctrl+Z или удалите и повторно введите исходное слово.</value></data>
+  <data name="LearningLocalStorage" xml:space="preserve"><value>Данные обучения, включая личный словарь, хранятся на этом устройстве.</value></data>
 </root>

@@ -1,0 +1,28 @@
+<UserControl
+    x:Class="Laywerty.Views.Pages.LearnedExceptionsPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Laywerty.Views"
+    Design.Width="560" Design.Height="420">
+    <ScrollViewer Name="ListPageScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <views:ListPageLayout ViewportHeight="{Binding Bounds.Height, ElementName=ListPageScroll}" Margin="{StaticResource SettingsPagePadding}" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+            <StackPanel Spacing="4">
+                <TextBlock Classes="secondary settingDescription" Tag="LearnedExceptionsDescription"
+                           Text="Words excluded from automatic correction when personal learning is enabled." />
+                <TextBlock Name="LearnedExceptionsSearchLabel" Tag="ListSearch" Text="Search entries" TextWrapping="Wrap" />
+                <TextBox Name="LearnedExceptionsSearch" MinHeight="32" />
+                <TextBlock Name="LearnedExceptionsCount" Classes="secondary" />
+            </StackPanel>
+            <Border Grid.Row="1" Classes="group">
+                <Grid>
+                    <TextBlock Name="LearnedExceptionsEmpty" Classes="secondary" Tag="EmptyList" Text="No entries yet." TextWrapping="Wrap" />
+                    <ListBox Name="LearnedExceptionsList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionMode="Single" />
+                </Grid>
+            </Border>
+            <WrapPanel Grid.Row="2" HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="8">
+                <Button Classes="settingAction" Name="RemoveLearnedException" Content="Remove" Tag="Remove" />
+                <Button Classes="settingAction" Name="ClearLearnedExceptions" Content="Remove all" Tag="RemoveAll" />
+            </WrapPanel>
+        </views:ListPageLayout>
+    </ScrollViewer>
+</UserControl>

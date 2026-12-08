@@ -47,6 +47,9 @@ internal sealed class SettingsOwner : ISettingsOwner
 
     public SystemInputSnapshot PublishedInput => Volatile.Read(ref publishedInput);
     public SwitcherSettings PublishedSettings => PublishedInput.Settings;
+    internal bool HasBaseDictionary { get; init; } = true;
+    internal bool RecoveredLocalData { get; init; }
+    internal bool HasSessionOnlyData { get; init; }
     public event EventHandler? SettingsPublished;
     public event EventHandler? StateChanged;
 
@@ -190,16 +193,22 @@ internal sealed class SettingsOwner : ISettingsOwner
 
     public ValueTask<string> ExportBackupAsync() => WithOwnerAsync(() => backup.Export(clock.GetUtcNow()));
 
-    public async ValueTask SaveAsync() =>
-        await WithOwnerAsync(() =>
+    public async ValueTask SaveAsync()
+    {
+        if (!await SaveAvailableAsync().ConfigureAwait(false))
+            throw new IOException("Some local data is only available for this session.");
+    }
+
+    internal ValueTask<bool> SaveAvailableAsync() =>
+        WithOwnerAsync(() =>
         {
-            if (settingsStore is null)
+            if (settingsStore is null && !HasSessionOnlyData)
                 throw new InvalidOperationException("No local settings store was supplied.");
-            settingsStore.Save(settings);
+            settingsStore?.Save(settings);
             learnedWords.Save();
             frequency.Save();
-            return true;
-        }).ConfigureAwait(false);
+            return !HasSessionOnlyData;
+        });
 
     private void PublishSettings()
     {

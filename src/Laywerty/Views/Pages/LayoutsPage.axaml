@@ -5,35 +5,37 @@
     xmlns:views="using:Laywerty.Views"
     Design.Width="560">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="0,0,8,8" Spacing="8">
-            <Border Classes="group">
-                <StackPanel Spacing="8">
-                    <TextBlock
-                        AutomationProperties.HeadingLevel="2"
-                        FontWeight="SemiBold"
-                        Tag="PreferredLayouts"
-                        Text="Preferred layouts"
-                        TextWrapping="Wrap" />
-                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
-                        <TextBlock
-                            Name="EnglishLayoutLabel"
-                            Classes="secondary"
-                            Tag="EnglishLayout"
-                            Text="English layout"
-                            VerticalAlignment="Center"
-                            TextWrapping="Wrap" />
-                        <ComboBox Name="EnglishLayout" Grid.Column="1" HorizontalAlignment="Stretch" />
-                        <TextBlock
-                            Name="RussianLayoutLabel"
-                            Grid.Row="1"
-                            Classes="secondary"
-                            Tag="RussianLayout"
-                            Text="Russian layout"
-                            VerticalAlignment="Center"
-                            TextWrapping="Wrap" />
-                        <ComboBox Name="RussianLayout" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" />
-                    </Grid>
+        <StackPanel Margin="{StaticResource SettingsPagePadding}" Spacing="{StaticResource SettingGroupSpacing}">
+            <Border Classes="group settingCard">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="settingTitle" Tag="CurrentLayout" Text="Current app layout" />
+                    <TextBlock Name="LayoutCurrentValue" TextWrapping="Wrap" />
                 </StackPanel>
+            </Border>
+            <TextBlock Classes="sectionTitle" Tag="PreferredLayouts" Text="Preferred layouts" />
+            <TextBlock Name="LayoutPairStatus" Classes="statusWarning" TextWrapping="Wrap" IsVisible="False"
+                       AutomationProperties.LiveSetting="Polite" />
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <TextBlock Name="EnglishLayoutLabel" Classes="settingTitle" Tag="EnglishLayout" Text="English layout" />
+                    <Grid Grid.Column="1">
+                        <ComboBox Name="EnglishLayout" Classes="settingControl" />
+                        <TextBlock Name="EnglishLayoutValue" IsVisible="False" MaxWidth="240"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   FontSize="{StaticResource SettingTitleSize}" TextWrapping="Wrap" />
+                    </Grid>
+                </views:SettingRow>
+            </Border>
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <TextBlock Name="RussianLayoutLabel" Classes="settingTitle" Tag="RussianLayout" Text="Russian layout" />
+                    <Grid Grid.Column="1">
+                        <ComboBox Name="RussianLayout" Classes="settingControl" />
+                        <TextBlock Name="RussianLayoutValue" IsVisible="False" MaxWidth="240"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   FontSize="{StaticResource SettingTitleSize}" TextWrapping="Wrap" />
+                    </Grid>
+                </views:SettingRow>
             </Border>
         </StackPanel>
     </ScrollViewer>

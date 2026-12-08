@@ -98,7 +98,7 @@ public sealed class HostTests : IDisposable
 
         Directory.CreateDirectory(personal);
         File.WriteAllText(Path.Combine(personal, "base.lwdpack"), "invalid");
-        // Повреждённый пользовательский пакет не скрывается поставляемым.
+        // Пользовательский пакет проверяется первым, даже если повреждён.
         Assert.Equal(personal, HostOptions.Parse([], data, supplied).DictionaryDirectory);
         DictionaryPackFixture.WriteBase(personal, "custom\n", "слово\n");
         Assert.Equal(personal, HostOptions.Parse([], data, supplied).DictionaryDirectory);
@@ -109,6 +109,27 @@ public sealed class HostTests : IDisposable
         var testHost = HostOptions.Parse(["--data-directory", isolated], data, supplied);
         Assert.Equal(Path.Combine(isolated, "Dictionaries"), testHost.DictionaryDirectory);
         Assert.False(testHost.UsesStandardDictionaryLocation);
+    }
+
+    [Fact]
+    public async Task DamagedUserDictionaryFallsBackToPackagedDictionary()
+    {
+        string packaged = Directory.CreateDirectory(Path.Combine(directory, "installed")).FullName;
+        DictionaryPackFixture.WriteBase(packaged);
+        string data = Path.Combine(directory, "data");
+        string personal = Directory.CreateDirectory(Path.Combine(data, "Dictionaries")).FullName;
+        string path = Path.Combine(personal, "base.lwdpack");
+        File.WriteAllText(path, "invalid");
+        var options = HostOptions.Parse([], data, packaged);
+
+        var owner = await HostData.LoadAsync(options);
+
+        Assert.True(owner.HasBaseDictionary);
+        Assert.Equal("invalid", File.ReadAllText(path));
+        var us = new LayoutDescriptor(LayoutProjection.UsId, "English", Language.English, LayoutSupport.Supported);
+        var ru = new LayoutDescriptor(LayoutProjection.RussianId, "Russian", Language.Russian, LayoutSupport.Supported);
+        Assert.Equal(new CorrectedWord("привет", ru.Id, true, false),
+            owner.PublishedInput.Decision.EvaluateBoundary("ghbdtn", us, ru, null));
     }
 
     [Fact]
@@ -284,15 +305,63 @@ public sealed class HostTests : IDisposable
     [InlineData("settings.json")]
     [InlineData("learned-words.json")]
     [InlineData("personal-frequency.json")]
-    public async Task RejectedLocalDataIsNeverReplaced(string name)
+    public async Task RejectedLocalDataIsPreservedAndStartupCanSave(string name)
     {
         var options = Options();
         string path = Path.Combine(directory, name);
         byte[] original = [1, 2, 3];
         File.WriteAllBytes(path, original);
-        await Assert.ThrowsAsync<InvalidDataException>(async () =>
-            await HostData.LoadAsync(options));
+        var owner = await HostData.LoadAsync(options);
+        Assert.True(owner.RecoveredLocalData);
+        Assert.False(owner.HasSessionOnlyData);
+        string preserved = Assert.Single(Directory.GetFiles(directory, name + ".*.recovery"));
+        Assert.Equal(original, File.ReadAllBytes(preserved));
+        await owner.UpdateSettingsAsync(settings => settings.IsAutoSwitchEnabled = false);
+        await owner.SaveAsync();
+        Assert.False((await HostData.LoadAsync(options)).IsAutoSwitchEnabled);
+        Assert.Equal(original, File.ReadAllBytes(preserved));
+    }
+
+    [Theory]
+    [InlineData("settings.json")]
+    [InlineData("learned-words.json")]
+    [InlineData("personal-frequency.json")]
+    public async Task UnsupportedLocalDataIsPreserved(string name)
+    {
+        var options = Options();
+        string path = Path.Combine(directory, name);
+        File.WriteAllText(path, """{"formatVersion":999}""");
+        byte[] original = File.ReadAllBytes(path);
+
+        var owner = await HostData.LoadAsync(options);
+
+        Assert.True(owner.RecoveredLocalData);
+        Assert.Equal(original, File.ReadAllBytes(Assert.Single(Directory.GetFiles(directory, name + ".*.recovery"))));
+        await owner.SaveAsync();
+    }
+
+    [Fact]
+    public async Task LockedSettingsAllowSessionAndExitWithoutChangingOriginal()
+    {
+        var options = Options();
+        string path = Path.Combine(directory, "settings.json");
+        new SettingsStore(path).Save(new SwitcherSettings(false));
+        byte[] original = File.ReadAllBytes(path);
+        using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var owner = await HostData.LoadAsync(options);
+            Assert.True(owner.HasSessionOnlyData);
+            Assert.False(owner.PublishedSettings.IsLearningEnabled);
+            Assert.True(owner.IsAutoSwitchEnabled);
+            using var model = new SettingsViewModel(owner, new WindowsApplicationServices(new WindowsLayoutService(), null),
+                new NoFiles(), new InlineDispatcher(), new UiStrings(CultureInfo.GetCultureInfo("en")));
+            Assert.True(await model.RefreshAsync());
+            Assert.False(await model.SetToggleAsync(SettingToggle.AutoSwitch, false));
+            Assert.Equal(model.Strings.Get("LocalDataSessionOnly"), model.Message);
+            Assert.True(await model.StopAsync());
+        }
         Assert.Equal(original, File.ReadAllBytes(path));
+        Assert.Empty(Directory.GetFiles(directory, "settings.json.*.recovery"));
     }
 
     [Fact]
@@ -515,7 +584,7 @@ public sealed class HostTests : IDisposable
     }
 
     [Fact]
-    public async Task LooseTextCannotReplaceMissingBasePack()
+    public async Task MissingBasePackLeavesSettingsAvailable()
     {
         var options = Options();
         var path = Path.Combine(directory, "settings.json");
@@ -525,8 +594,9 @@ public sealed class HostTests : IDisposable
         File.Delete(Path.Combine(directory, "base.lwdpack"));
         File.WriteAllText(Path.Combine(directory, "en_US.txt"), "hello\n");
         File.WriteAllText(Path.Combine(directory, "ru_RU.txt"), "привет\n");
-        await Assert.ThrowsAsync<FileNotFoundException>(() =>
-            HostData.LoadAsync(options));
+        var owner = await HostData.LoadAsync(options);
+        Assert.False(owner.HasBaseDictionary);
+        Assert.False(owner.IsAutoSwitchEnabled);
         Assert.Equal(before, File.ReadAllBytes(path));
         Assert.False(store.Load().IsAutoSwitchEnabled);
     }
@@ -536,15 +606,16 @@ public sealed class HostTests : IDisposable
     [InlineData("1234\n!@#$\n", "привет\nмир\n")]
     [InlineData("hello\nworld\n", "1234\n!@#$\n")]
     [InlineData("hеllo\nwоrld\n", "привет\nмир\n")]
-    public async Task UnusableDictionaryEvidencePreventsStartupAndPreservesData(string english, string russian)
+    public async Task UnusableDictionaryEvidenceLeavesSettingsAvailable(string english, string russian)
     {
         var options = Options();
         var store = new SettingsStore(Path.Combine(directory, "settings.json"));
         store.Save(new SwitcherSettings(false, DateTimeOffset.UtcNow.AddMinutes(-1)));
         byte[] original = File.ReadAllBytes(Path.Combine(directory, "settings.json"));
         DictionaryPackFixture.WriteBase(directory, english, russian);
-        await Assert.ThrowsAsync<InvalidDataException>(() =>
-            HostData.LoadAsync(options));
+        var owner = await HostData.LoadAsync(options);
+        Assert.False(owner.HasBaseDictionary);
+        Assert.False(owner.IsAutoSwitchEnabled);
         Assert.Equal(original, File.ReadAllBytes(Path.Combine(directory, "settings.json")));
     }
 

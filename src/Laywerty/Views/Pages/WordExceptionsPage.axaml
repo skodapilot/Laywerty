@@ -1,0 +1,34 @@
+<UserControl
+    x:Class="Laywerty.Views.Pages.WordExceptionsPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="using:Laywerty.Views"
+    Design.Width="560" Design.Height="420">
+    <ScrollViewer Name="ListPageScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <views:ListPageLayout ViewportHeight="{Binding Bounds.Height, ElementName=ListPageScroll}" Margin="{StaticResource SettingsPagePadding}" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+            <StackPanel Spacing="4">
+                <TextBlock Classes="secondary settingDescription" Tag="WordExceptionsDescription"
+                           Text="Words that should not be corrected automatically." />
+                <TextBlock Name="WordExceptionsSearchLabel" Tag="ListSearch" Text="Search entries" TextWrapping="Wrap" />
+                <TextBox Name="WordExceptionsSearch" MinHeight="32" />
+                <TextBlock Name="WordExceptionsCount" Classes="secondary" />
+            </StackPanel>
+            <Border Grid.Row="1" Classes="group settingCard">
+                <StackPanel Spacing="{StaticResource SettingGroupSpacing}">
+                    <TextBlock Name="NewWordExceptionLabel" Classes="settingTitle" Tag="Word" Text="Word" />
+                    <views:SettingRow>
+                        <TextBox Name="NewWordException" MinHeight="32" />
+                        <Button Classes="settingAction" Name="AddWordException" HorizontalAlignment="Right" Content="Add" Tag="Add" />
+                    </views:SettingRow>
+                </StackPanel>
+            </Border>
+            <Border Grid.Row="2" Classes="group">
+                <Grid>
+                    <TextBlock Name="WordExceptionsEmpty" Classes="secondary" Tag="EmptyList" Text="No entries yet." TextWrapping="Wrap" />
+                    <ListBox Name="WordExceptionsList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionMode="Single" />
+                </Grid>
+            </Border>
+            <Button Classes="settingAction" Name="RemoveWordException" Grid.Row="3" HorizontalAlignment="Right" Content="Remove" Tag="Remove" />
+        </views:ListPageLayout>
+    </ScrollViewer>
+</UserControl>

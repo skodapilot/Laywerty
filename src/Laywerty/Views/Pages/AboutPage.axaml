@@ -4,9 +4,11 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Design.Width="560">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="8" Spacing="8">
-            <Border Classes="group">
+        <StackPanel Margin="{StaticResource SettingsPagePadding}" Spacing="8">
+            <Border Classes="group settingCard">
                 <StackPanel Spacing="8">
+                    <Image Name="AboutLogo" Source="avares://Laywerty/Assets/LayWerty.png" Width="96" Height="96"
+                           HorizontalAlignment="Left" />
                     <TextBlock
                         FontSize="22"
                         FontWeight="SemiBold"
@@ -21,6 +23,29 @@
                         Tag="AppDescription"
                         Text="A utility for automatic keyboard layout switching."
                         TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+            <Border Classes="group settingCard">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="sectionTitle" Tag="AboutCredits" Text="Credits and licenses" />
+                    <TextBlock Tag="AboutAuthor" Text="Laywerty: Anton Shirokov (MIT)." TextWrapping="Wrap" />
+                    <TextBlock Tag="AboutUpstream" Text="Independent Windows implementation of Qwerty Switcher by Alexander Shulgin." TextWrapping="Wrap" />
+                    <TextBlock Tag="AboutLicenses" Text="Qwerty Switcher — MIT; Inter — SIL OFL 1.1; Interop.UIAutomationClient — MIT; Lucide — ISC and MIT." TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+            <Border Classes="group settingCard">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="sectionTitle" Tag="AboutHelpTitle" Text="Help" />
+                    <HyperlinkButton Name="AboutHelp" Tag="AboutHelpLink" Content="User guide"
+                                     NavigateUri="https://github.com/skodapilot/Laywerty#readme"
+                                     Foreground="{DynamicResource SystemControlForegroundBaseHighBrush}"
+                                     HorizontalAlignment="Left">
+                        <HyperlinkButton.ContentTemplate>
+                            <DataTemplate x:DataType="x:String">
+                                <AccessText Text="{Binding}" TextWrapping="Wrap" />
+                            </DataTemplate>
+                        </HyperlinkButton.ContentTemplate>
+                    </HyperlinkButton>
                 </StackPanel>
             </Border>
         </StackPanel>

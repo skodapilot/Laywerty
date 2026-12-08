@@ -71,7 +71,7 @@ public sealed class DesktopPresentation
             return;
         if (settings is null)
         {
-            settings = new SettingsWindow(model, version, Commands, async () => await RequestExitAsync());
+            settings = new SettingsWindow(model, version, Commands, async () => await RequestExitAsync(), page);
             settings.Closed += (_, _) => settings = null;
             observeWindow?.Invoke(settings);
         }
@@ -134,9 +134,12 @@ public sealed class DesktopPresentation
     {
         if (Commands.IsClosing)
             return false;
-        if (!await Commands.StopAndDrainAsync())
+        Task<bool>? acceptedDraft = settings?.ApplyLegacySoundAsync();
+        if (!await Commands.StopAndDrainAsync(acceptedDraft))
         {
-            ShowSettings();
+            bool draftNotApplied = acceptedDraft is not null &&
+                (!acceptedDraft.IsCompletedSuccessfully || !acceptedDraft.Result);
+            ShowSettings(draftNotApplied ? SettingsPage.Sounds : SettingsPage.General);
             return false;
         }
         CloseViews();
@@ -169,6 +172,7 @@ public sealed class DesktopPresentation
             ShowSettings(page);
             if (settings is { } newWindow)
             {
+                newWindow.RestoreNavigationFrom(oldWindow);
                 newWindow.Width = width;
                 newWindow.Height = height;
                 newWindow.Position = position;

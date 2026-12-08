@@ -745,4 +745,52 @@ public class SettingsViewModelTests
         Assert.Equal("Pop", model.Settings!.LayoutSoundName);
         Assert.Equal(0, fixture.SaveCount);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SoundSelectionPreservesSaveOutcomeWhenStopOverlapsPreview(bool rejectStopSave)
+    {
+        using var fixture = new SettingsFixture { CanPreviewSound = true };
+        var model = fixture.Model;
+        await model.RefreshAsync();
+        var preview = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.PendingSoundPreview = preview;
+        var selection = model.SetSoundAndPreviewAsync("Glass").AsTask();
+        try
+        {
+            Assert.False(selection.IsCompleted);
+            Assert.Equal("Glass", fixture.Store.Load().LayoutSoundName);
+            Assert.Equal(1, fixture.SoundPreviewCount);
+            fixture.RejectSave = rejectStopSave;
+            Assert.Equal(!rejectStopSave, await model.StopAsync());
+            Assert.True(model.IsBusy);
+            preview.SetResult(rejectStopSave);
+            Assert.True(await selection);
+            Assert.False(model.IsBusy);
+            Assert.Equal(rejectStopSave, model.HasUnsavedChanges);
+            Assert.Equal(model.Strings.Get(rejectStopSave ? "SaveFailed" : "OperationRejected"), model.Message);
+            Assert.True(model.MessageIsFailure);
+            Assert.Equal("Glass", model.Settings!.LayoutSoundName);
+            Assert.Equal("Glass", fixture.PreviewedSound);
+            Assert.Equal(1, fixture.MutationAttemptCount);
+            Assert.Equal(1, fixture.MutationCount);
+            Assert.Equal(rejectStopSave ? 1 : 2, fixture.SaveCount);
+            Assert.Equal(1, fixture.SoundPreviewCount);
+
+            fixture.RejectSave = false;
+            if (rejectStopSave)
+                Assert.True(await model.SaveAsync());
+            Assert.True(await model.SetSoundAndPreviewAsync("Glass"));
+            Assert.False(model.HasUnsavedChanges);
+            Assert.Equal(1, fixture.MutationCount);
+            Assert.Equal(2, fixture.SaveCount);
+            Assert.Equal(1, fixture.SoundPreviewCount);
+        }
+        finally
+        {
+            preview.TrySetResult(false);
+            await selection;
+        }
+    }
 }

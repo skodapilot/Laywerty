@@ -13,22 +13,92 @@ internal static class HostData
     public static Task<SettingsOwner> LoadAsync(HostOptions options, TimeProvider? clock = null)
     {
         options.VerifyDirectories();
-        string settingsPath = HostPath.InspectFile(Path.Combine(options.DataDirectory, SettingsName)).FullPath;
-        var store = new SettingsStore(settingsPath);
-        string manualPath = HostPath.InspectFile(Path.Combine(options.DataDirectory, LearnedWordsName)).FullPath;
-        string frequencyPath = HostPath.InspectFile(Path.Combine(options.DataDirectory, FrequencyName)).FullPath;
-        var settings = store.Load();
-        if (!File.Exists(settingsPath))
-            settings.IsLearningEnabled = false;
-        using var basePack = File.OpenRead(HostPath.InspectFile(
-            Path.Combine(options.DictionaryDirectory, DictionaryPack.BaseFileName)).FullPath);
-        var dictionary = DictionaryPack.LoadBase(basePack);
+        bool recovered = false;
+        bool sessionOnly = false;
+        SettingsStore? store = null;
+        var settings = LoadLocal(SettingsName, path =>
+        {
+            store = path is null ? null : new SettingsStore(path);
+            var loaded = store?.Load() ?? new SwitcherSettings();
+            if (path is null || !File.Exists(path))
+                loaded.IsLearningEnabled = false;
+            return loaded;
+        });
+        var dictionary = LoadBaseDictionary(options);
+        bool hasBaseDictionary = dictionary is not null;
+        dictionary ??= WordDictionary.Load(TextReader.Null, TextReader.Null);
 
-        var manual = new LearnedWordsStore(settings, dictionary, manualPath);
-        var personal = new PersonalFrequencyStore(settings, dictionary, manual, frequencyPath);
+        var manual = LoadLocal(LearnedWordsName, path => new LearnedWordsStore(settings, dictionary, path));
+        var personal = LoadLocal(FrequencyName, path => new PersonalFrequencyStore(settings, dictionary, manual, path));
         var owner = new SettingsOwner(settings, dictionary, manual, personal, clock, store,
-            LoadTypoCorrector(options, dictionary));
+            hasBaseDictionary ? LoadTypoCorrector(options, dictionary) : null)
+        {
+            HasBaseDictionary = hasBaseDictionary,
+            RecoveredLocalData = recovered,
+            HasSessionOnlyData = sessionOnly
+        };
         return Task.FromResult(owner);
+
+        T LoadLocal<T>(string name, Func<string?, T> load)
+        {
+            string path = Path.Combine(options.DataDirectory, name);
+            try
+            {
+                path = HostPath.InspectFile(path).FullPath;
+                return load(path);
+            }
+            catch (Exception ex) when (IsLocalDataError(ex))
+            {
+                Console.Error.WriteLine($"Laywerty: could not load {name} ({ex.GetType().Name}).");
+                if (ex is InvalidDataException or NotSupportedException)
+                {
+                    try
+                    {
+                        options.VerifyDirectories();
+                        HostPath.InspectFile(path);
+                        File.Move(path, $"{path}.{Guid.NewGuid():N}.recovery");
+                        recovered = true;
+                        return load(path);
+                    }
+                    catch (Exception recoveryError) when (IsLocalDataError(recoveryError))
+                    {
+                        Console.Error.WriteLine($"Laywerty: could not recover {name} ({recoveryError.GetType().Name}).");
+                    }
+                }
+                sessionOnly = true;
+                return load(null);
+            }
+        }
+    }
+
+    private static bool IsLocalDataError(Exception ex) =>
+        ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
+
+    private static IWordDictionary? LoadBaseDictionary(HostOptions options)
+    {
+        var dictionary = TryLoad(options.DictionaryDirectory);
+        if (dictionary is null && options.UsesStandardDictionaryLocation &&
+            options.PackagedDictionaryDirectory is { } packaged)
+        {
+            if (!string.Equals(packaged, options.DictionaryDirectory, StringComparison.OrdinalIgnoreCase))
+                dictionary = TryLoad(packaged);
+        }
+        return dictionary;
+
+        static IWordDictionary? TryLoad(string directory)
+        {
+            try
+            {
+                using var stream = File.OpenRead(HostPath.InspectFile(
+                    Path.Combine(directory, DictionaryPack.BaseFileName)).FullPath);
+                return DictionaryPack.LoadBase(stream);
+            }
+            catch (Exception ex) when (IsLocalDataError(ex))
+            {
+                Console.Error.WriteLine($"Laywerty: could not load base dictionary ({ex.GetType().Name}).");
+                return null;
+            }
+        }
     }
 
     private static TypoCorrector? LoadTypoCorrector(HostOptions options, IWordDictionary dictionary)
@@ -41,7 +111,7 @@ internal static class HostData
             directory = HostPath.InspectDirectory(directory).FullPath;
             return new TypoCorrector(HunspellSymSpellLexicon.Load(directory, path => HostPath.InspectFile(path)), dictionary);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception ex) when (IsLocalDataError(ex))
         {
             return null;
         }

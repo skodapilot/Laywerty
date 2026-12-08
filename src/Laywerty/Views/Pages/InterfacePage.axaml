@@ -2,31 +2,57 @@
     x:Class="Laywerty.Views.Pages.InterfacePage"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Design.Height="544"
+    xmlns:views="using:Laywerty.Views"
     Design.Width="560">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="0,0,8,8" Spacing="16">
-            <Border Classes="group">
-                <StackPanel Spacing="8">
-                    <TextBlock
-                        AutomationProperties.HeadingLevel="2"
-                        FontWeight="SemiBold"
-                        Tag="Theme"
-                        Text="Theme"
-                        TextWrapping="Wrap" />
-                    <ComboBox Name="ThemeChoice" HorizontalAlignment="Stretch" />
-                </StackPanel>
+        <StackPanel Margin="{StaticResource SettingsPagePadding}" Spacing="{StaticResource SettingGroupSpacing}">
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Name="ThemeChoiceLabel" Classes="settingTitle" Tag="Theme" Text="Theme" />
+                    </StackPanel>
+                    <ComboBox Name="ThemeChoice" Grid.Column="1" Classes="settingControl" Width="220">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:CompileBindings="False">
+                                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="4">
+                                    <ThemeVariantScope RequestedThemeVariant="Light" IsVisible="{Binding ShowLightPreview}">
+                                        <Border Name="LightThemePreview" Width="22" Height="28" Padding="3"
+                                                Background="{DynamicResource SettingsCardBackgroundBrush}"
+                                                BorderBrush="{DynamicResource SettingControlBorderBrush}" BorderThickness="1">
+                                            <StackPanel Spacing="3">
+                                                <Border Height="4" Background="{DynamicResource OverviewActiveBrush}" />
+                                                <Border Height="2" Background="{DynamicResource SettingSecondaryBrush}" />
+                                                <Border Height="2" Width="8" HorizontalAlignment="Left"
+                                                        Background="{DynamicResource SettingSecondaryBrush}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </ThemeVariantScope>
+                                    <ThemeVariantScope Grid.Column="1" RequestedThemeVariant="Dark" IsVisible="{Binding ShowDarkPreview}">
+                                        <Border Name="DarkThemePreview" Width="22" Height="28" Padding="3"
+                                                Background="{DynamicResource SettingsCardBackgroundBrush}"
+                                                BorderBrush="{DynamicResource SettingControlBorderBrush}" BorderThickness="1">
+                                            <StackPanel Spacing="3">
+                                                <Border Height="4" Background="{DynamicResource OverviewActiveBrush}" />
+                                                <Border Height="2" Background="{DynamicResource SettingSecondaryBrush}" />
+                                                <Border Height="2" Width="8" HorizontalAlignment="Left"
+                                                        Background="{DynamicResource SettingSecondaryBrush}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </ThemeVariantScope>
+                                    <TextBlock Grid.Column="2" Text="{Binding Label}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </views:SettingRow>
             </Border>
-            <Border Classes="group">
-                <StackPanel Spacing="8">
-                    <TextBlock
-                        AutomationProperties.HeadingLevel="2"
-                        FontWeight="SemiBold"
-                        Tag="InterfaceLanguage"
-                        Text="Interface language"
-                        TextWrapping="Wrap" />
-                    <ComboBox Name="InterfaceLanguageChoice" HorizontalAlignment="Stretch" />
-                </StackPanel>
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Name="InterfaceLanguageChoiceLabel" Classes="settingTitle" Tag="InterfaceLanguage" Text="Interface language" />
+                    </StackPanel>
+                    <ComboBox Name="InterfaceLanguageChoice" Grid.Column="1" Classes="settingControl" />
+                </views:SettingRow>
             </Border>
         </StackPanel>
     </ScrollViewer>

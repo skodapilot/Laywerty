@@ -55,7 +55,9 @@ public sealed class PresentationCommands(SettingsViewModel model, Func<bool>? pr
 
     /// <summary>Закрыть доступ к командам, остановить/дождаться незавершённых операций, затем дождаться
     /// остальных команд.</summary>
-    public async Task<bool> StopAndDrainAsync()
+    public Task<bool> StopAndDrainAsync() => StopAndDrainAsync(null);
+
+    internal async Task<bool> StopAndDrainAsync(Task<bool>? acceptedDraft)
     {
         if (IsClosing)
             return false;
@@ -69,10 +71,11 @@ public sealed class PresentationCommands(SettingsViewModel model, Func<bool>? pr
                 return false;
             bool stopped = await TrackAsync(Model.StopAsync);
             await WaitForIdleAsync();
+            bool draftApplied = acceptedDraft is null || await acceptedDraft;
             // Предpending импорт может применить изменения и потерпеть неудачу в сохранении после
             // того, как сама остановка сохранила. В этом случае необходимо сохранять поверхность повторных
             // попыток.
-            completed = stopped && !Model.HasUnsavedChanges;
+            completed = stopped && draftApplied && !Model.HasUnsavedChanges;
             return completed;
         }
         finally
