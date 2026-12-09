@@ -58,10 +58,19 @@
   <data name="TextCorrections" xml:space="preserve"><value>Case and ё</value></data>
   <data name="InstantCorrectionDescription" xml:space="preserve"><value>Correct the layout before a space, e.g. ghbdtn → привет.</value></data>
   <data name="InstantCorrectionRequiresAutoSwitch" xml:space="preserve"><value>Enable automatic switching to use instant correction.</value></data>
+  <data name="NumericCorrection" xml:space="preserve"><value>Numbers and versions</value></data>
+  <data name="NumericCorrectionDescription" xml:space="preserve"><value>Correct separators: 1ю5ю3 → 1.5.3.</value></data>
+  <data name="ShortWordCorrection" xml:space="preserve"><value>Short words</value></data>
+  <data name="ShortWordCorrectionDescription" xml:space="preserve"><value>Use neighboring words: ns ult → ты где.</value></data>
+  <data name="StructuredCorrection" xml:space="preserve"><value>Addresses and file names</value></data>
+  <data name="StructuredCorrectionDescription" xml:space="preserve"><value>Correct the layout: еюьу → t.me.</value></data>
   <data name="TypoCorrection" xml:space="preserve"><value>Typo correction</value></data>
   <data name="TypoCorrectionDescription" xml:space="preserve"><value>Correct obvious typos after a space, e.g. teh → the.</value></data>
   <data name="TypoCorrectionUnavailableEnglish" xml:space="preserve"><value>English spelling dictionary unavailable. English typo correction cannot run.</value></data>
   <data name="TypoCorrectionUnavailableRussian" xml:space="preserve"><value>Russian spelling dictionary unavailable. Russian typo correction cannot run.</value></data>
+  <data name="TechnicalVocabulary" xml:space="preserve"><value>Technical vocabulary</value></data>
+  <data name="TechnicalVocabularyDescription" xml:space="preserve"><value>Use technical terms when correcting the layout after a space.</value></data>
+  <data name="TechnicalVocabularyUnavailable" xml:space="preserve"><value>Technical dictionary unavailable.</value></data>
   <data name="SmartCase" xml:space="preserve"><value>Smart case</value></data>
   <data name="SmartCaseDescription" xml:space="preserve"><value>Correct accidental capitalization (HEllo → Hello) and capitalize the first word of a sentence.</value></data>
   <data name="Yoficator" xml:space="preserve"><value>Restore ё</value></data>

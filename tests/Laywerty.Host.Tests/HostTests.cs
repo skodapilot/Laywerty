@@ -7,7 +7,6 @@ using Laywerty.Windows.Layouts;
 using Laywerty.Windows.Lifetime;
 using Laywerty.Core;
 using Laywerty.Core.Detection;
-using Laywerty.Core.Dictionaries;
 using Laywerty.Windows.SystemInput;
 using Microsoft.Win32;
 using System.Text.Json;
@@ -28,15 +27,6 @@ public sealed class HostTests : IDisposable
     {
         Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "osoTEC", "Laywerty"), HostOptions.DefaultDataDirectory);
-    }
-
-    [Fact]
-    public void BuildIncludesUsableBaseDictionary()
-    {
-        using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Dictionaries", DictionaryPack.BaseFileName));
-        var dictionary = DictionaryPack.LoadBase(stream);
-        Assert.True(dictionary.Contains(Language.English, "hello"));
-        Assert.True(dictionary.Contains(Language.Russian, "привет"));
     }
 
     [Fact]
@@ -271,6 +261,7 @@ public sealed class HostTests : IDisposable
         store.Save(new SwitcherSettings(isAutoSwitchEnabled: false)
         {
             IsRuntimeEnabled = true,
+            UseTechnicalVocabulary = true,
             UseSpellingEvidence = true,
             IsManualLayoutInProtectedFieldsEnabled = true,
             IsPerAppLayoutEnabled = true,
@@ -281,12 +272,12 @@ public sealed class HostTests : IDisposable
         });
         var document = JsonNode.Parse(File.ReadAllText(path))!;
         document["settings"]!["resumeAt"] = "2026-12-05T12:34:56+00:00";
-        document["settings"]!["useTechnicalVocabulary"] = true;
         File.WriteAllText(path, document.ToJsonString());
         byte[] before = File.ReadAllBytes(path);
 
         var owner = await HostData.LoadAsync(options);
         Assert.False(owner.IsAutoSwitchEnabled);
+        Assert.True(owner.PublishedSettings.UseTechnicalVocabulary);
         Assert.False(owner.PublishedSettings.UseSpellingEvidence);
         Assert.False(owner.PublishedSettings.IsManualLayoutInProtectedFieldsEnabled);
         Assert.False(owner.PublishedSettings.IsPerAppLayoutEnabled);
@@ -295,7 +286,6 @@ public sealed class HostTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(path));
         Assert.Null(store.Load().ResumeAt);
         await owner.SaveAsync();
-        Assert.False(JsonNode.Parse(File.ReadAllText(path))!["settings"]!.AsObject().ContainsKey("useTechnicalVocabulary"));
         Assert.False(store.Load().IsRuntimeEnabled);
         Assert.Empty(store.Load().AppProfiles);
         Assert.True(store.Load().UpdatesAutoCheck);
@@ -629,24 +619,58 @@ public sealed class HostTests : IDisposable
     }
 
     [Fact]
-    public async Task LegacyTechnicalPackIsIgnoredAndBaseCorrectionRemainsAvailable()
+    public async Task TechnicalPackChangesBoundaryOnlyAndPublishesWithoutRestart()
     {
         var options = Options();
         DictionaryPackFixture.WriteTechnical(directory, "nullability", "архитектура", "async");
-        var store = new SettingsStore(Path.Combine(directory, "settings.json"));
-        store.Save(new SwitcherSettings());
-        var path = Path.Combine(directory, "settings.json");
-        var document = JsonNode.Parse(File.ReadAllText(path))!;
-        document["settings"]!["useTechnicalVocabulary"] = true;
-        File.WriteAllText(path, document.ToJsonString());
         var owner = await HostData.LoadAsync(options);
+        var us = new LayoutDescriptor(LayoutProjection.UsId, "English", Language.English, LayoutSupport.Supported);
+        var ru = new LayoutDescriptor(LayoutProjection.RussianId, "Russian", Language.Russian, LayoutSupport.Supported);
+        var before = owner.PublishedInput.Decision;
+        Assert.True((await owner.GetSettingsSnapshotAsync()).IsTechnicalVocabularyAvailable);
+        const string input = "fh[bntrnehf";
+        Assert.Null(before.EvaluateBoundary(input, us, ru, Language.English));
+
+        await owner.UpdateSettingsAsync(settings => settings.UseTechnicalVocabulary = true);
+        var after = owner.PublishedInput.Decision;
+        Assert.Null(before.EvaluateBoundary(input, us, ru, Language.English));
+        Assert.Equal(new CorrectedWord("архитектура", ru.Id, true, false),
+            after.EvaluateBoundary(input, us, ru, Language.English));
+        Assert.Equal(before.EvaluateInstant(input, us, ru, null, input.Length),
+            after.EvaluateInstant(input, us, ru, null, input.Length));
+        Assert.Equal(before.EvaluateManual(input, us, ru, null), after.EvaluateManual(input, us, ru, null));
+        await owner.SaveAsync();
+        Assert.True((await HostData.LoadAsync(options)).PublishedSettings.UseTechnicalVocabulary);
+    }
+
+    [Fact]
+    public async Task DamagedTechnicalPackLeavesBaseCorrectionAvailable()
+    {
+        var options = Options();
+        File.WriteAllText(Path.Combine(directory, "technical.lwdpack"), "invalid");
+        var owner = await HostData.LoadAsync(options);
+        await owner.UpdateSettingsAsync(settings => settings.UseTechnicalVocabulary = true);
+        Assert.False((await owner.GetSettingsSnapshotAsync()).IsTechnicalVocabularyAvailable);
         var us = new LayoutDescriptor(LayoutProjection.UsId, "English", Language.English, LayoutSupport.Supported);
         var ru = new LayoutDescriptor(LayoutProjection.RussianId, "Russian", Language.Russian, LayoutSupport.Supported);
         Assert.Equal(new CorrectedWord("привет", ru.Id, true, false),
             owner.PublishedInput.Decision.EvaluateBoundary("ghbdtn", us, ru, null));
         Assert.Null(owner.PublishedInput.Decision.EvaluateBoundary("fh[bntrnehf", us, ru, Language.English));
-        await owner.SaveAsync();
-        Assert.False(JsonNode.Parse(File.ReadAllText(path))!["settings"]!.AsObject().ContainsKey("useTechnicalVocabulary"));
+    }
+
+    [Fact]
+    public async Task SuppliedTechnicalPackIsLoadedByHost()
+    {
+        var options = Options();
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "Dictionaries", "technical.lwdpack"),
+            Path.Combine(directory, "technical.lwdpack"));
+        var owner = await HostData.LoadAsync(options);
+        await owner.UpdateSettingsAsync(settings => settings.UseTechnicalVocabulary = true);
+        Assert.True((await owner.GetSettingsSnapshotAsync()).IsTechnicalVocabularyAvailable);
+        var us = new LayoutDescriptor(LayoutProjection.UsId, "English", Language.English, LayoutSupport.Supported);
+        var ru = new LayoutDescriptor(LayoutProjection.RussianId, "Russian", Language.Russian, LayoutSupport.Supported);
+        Assert.Equal(new CorrectedWord("архитектура", ru.Id, true, false),
+            owner.PublishedInput.Decision.EvaluateBoundary("fh[bntrnehf", us, ru, Language.English));
     }
 
     [Fact]

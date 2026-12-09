@@ -99,7 +99,7 @@ public class DirectionalThresholdTests
     }
 
     [Fact]
-    public void BoundaryOverrideCannotWeakenStructuredProtection()
+    public void BoundaryOverrideCannotWeakenStructuredOrCuratedProtection()
     {
         var detector = DetectionFixtures.WithWords("fkujkjv");
         var request = DetectionFixtures.FromQwerty("fkujkjv", Ru) with
@@ -112,8 +112,11 @@ public class DirectionalThresholdTests
             Current = request.Current with { Text = request.Current.Text + "::" },
             Alternative = request.Alternative with { Text = request.Alternative.Text + "::" }
         };
-        Assert.True(CodeTokenPolicy.IsProtected(structured.Current.Text));
+        Assert.True(CodeTokenPolicy.IsProtected(structured.Current.Text, null));
         DetectionFixtures.Expect(detector, structured, false);
+        var vocabulary = TechnicalVocabulary.Load(new StringReader(""), new StringReader(""),
+            new StringReader(request.Current.Text));
+        DetectionFixtures.Expect(detector, request with { TechnicalVocabulary = vocabulary }, false);
     }
 
     [Fact]

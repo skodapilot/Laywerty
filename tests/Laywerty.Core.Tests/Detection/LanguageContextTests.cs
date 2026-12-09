@@ -70,7 +70,7 @@ public class LanguageContextTests
     }
 
     [Fact]
-    public void StructuredTokensIgnoreRecentLabels()
+    public void StructuredAndCuratedTokensIgnoreRecentLabels()
     {
         var detector = DetectionFixtures.WithWords("start", "ыефке");
         var request = AmbiguousWord();
@@ -84,6 +84,11 @@ public class LanguageContextTests
         {
             RecentContext = [new(Ru, false), new(Ru, false)]
         }));
+        var vocabulary = TechnicalVocabulary.Load(new StringReader(""), new StringReader(""), new StringReader(request.Current.Text));
+        DetectionFixtures.Expect(detector, request with
+        {
+            TechnicalVocabulary = vocabulary, RecentContext = [new(En, false), new(En, false)]
+        }, false);
     }
 
     [Fact]

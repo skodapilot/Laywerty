@@ -67,8 +67,8 @@ public sealed class DetectionContext
         var slots = request.RecentContext;
         if (slots.IsDefaultOrEmpty || slots.Length > Capacity ||
             request.Region != TextRegion.Prose || request.IsTerminal ||
-            CodeTokenPolicy.IsProtected(request.Current.Text) ||
-            CodeTokenPolicy.IsProtected(request.Alternative.Text))
+            CodeTokenPolicy.IsProtected(request.Current.Text, request.TechnicalVocabulary) ||
+            CodeTokenPolicy.IsProtected(request.Alternative.Text, request.TechnicalVocabulary))
             return 0;
 
         foreach (var slot in slots)

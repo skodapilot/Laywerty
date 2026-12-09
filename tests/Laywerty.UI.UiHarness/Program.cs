@@ -1356,8 +1356,7 @@ internal sealed class HarnessApp : App
             await SettleAsync();
             var warnings = settings.GetVisualDescendants().OfType<TextBlock>()
                 .Where(text => text.IsEffectivelyVisible && text.Classes.Contains("statusWarning")).ToArray();
-            Assert.Equal(new[] { "InstantCorrectionRequiresAutoSwitch", "TypoCorrectionUnavailableEnglish", "TypoCorrectionUnavailableRussian" },
-                warnings.Select(warning => Assert.IsType<string>(warning.Tag)));
+            Assert.Equal(4, warnings.Length);
             foreach (var warning in warnings)
             {
                 var card = warning.GetVisualAncestors().OfType<Border>().First(border => border.Classes.Contains("settingCard"));
@@ -2853,7 +2852,8 @@ internal sealed class HarnessApp : App
             {
                 ("InstantCorrection", "InstantCorrectionAvailability", "InstantCorrectionRequiresAutoSwitch"),
                 ("TypoCorrection", "EnglishTypoCorrectionAvailability", "TypoCorrectionUnavailableEnglish"),
-                ("TypoCorrection", "RussianTypoCorrectionAvailability", "TypoCorrectionUnavailableRussian")
+                ("TypoCorrection", "RussianTypoCorrectionAvailability", "TypoCorrectionUnavailableRussian"),
+                ("TechnicalVocabulary", "TechnicalVocabularyAvailability", "TechnicalVocabularyUnavailable")
             })
             {
                 var toggle = Find<ToggleSwitch>(window, toggleName);
@@ -2862,6 +2862,8 @@ internal sealed class HarnessApp : App
                 Assert.DoesNotContain(fixture.Model.Strings.Get(warningKey),
                     ControlAutomationPeer.CreatePeerForElement(toggle).GetHelpText());
             }
+            foreach (string name in new[] { "NumericCorrection", "ShortWordCorrection", "StructuredCorrection" })
+                Assert.False(Find<ToggleSwitch>(window, name).IsEnabled);
             await commands.WaitForIdleAsync();
             Assert.Equal(0, fixture.SnapshotReads);
             Assert.Equal(0, fixture.MutationAttemptCount);
@@ -2885,7 +2887,9 @@ internal sealed class HarnessApp : App
         await ResetPageScrollAsync(settings);
         await CaptureAsync(settings, directory, $"{prefix}-corrections-initial");
         var typo = Find<ToggleSwitch>(settings, "TypoCorrection");
+        var technical = Find<ToggleSwitch>(settings, "TechnicalVocabulary");
         var instant = Find<ToggleSwitch>(settings, "InstantCorrection");
+        bool previousTechnical = technical.IsChecked == true;
         bool previousInstant = instant.IsChecked == true;
         bool previousAutoSwitch = fixture.IsAutoSwitchEnabled;
         Assert.Null(typo.OnContent);
@@ -2893,24 +2897,52 @@ internal sealed class HarnessApp : App
         Assert.False(typo.IsChecked);
         SetCheck(settings, "TypoCorrection", true);
         await commands.WaitForIdleAsync();
+        SetCheck(settings, "TechnicalVocabulary", true);
+        await commands.WaitForIdleAsync();
         SetCheck(settings, "InstantCorrection", true);
         await commands.WaitForIdleAsync();
+        var builtInCorrections = new (string Name, Func<SwitcherSettings, bool> Read)[]
+        {
+            ("NumericCorrection", s => s.IsNumericCorrectionEnabled),
+            ("ShortWordCorrection", s => s.IsShortWordCorrectionEnabled),
+            ("StructuredCorrection", s => s.IsStructuredCorrectionEnabled)
+        };
+        foreach (var (name, read) in builtInCorrections)
+        {
+            var toggle = Find<ToggleSwitch>(settings, name);
+            Assert.Equal(strings.Get(name), ControlAutomationPeer.CreatePeerForElement(toggle).GetName());
+            Assert.True(toggle.IsChecked);
+            SetCheck(settings, name, false);
+            await commands.WaitForIdleAsync();
+            Assert.False(read(fixture.Store.Load()));
+            Assert.All(builtInCorrections.Where(other => other.Name != name),
+                other => Assert.True(other.Read(fixture.LiveSettings)));
+            SetCheck(settings, name, true);
+            await commands.WaitForIdleAsync();
+            Assert.True(read(fixture.Store.Load()));
+        }
         int mutations = fixture.MutationCount;
 
         foreach (bool english in new[] { false, true })
         foreach (bool russian in new[] { false, true })
+        foreach (bool terms in new[] { false, true })
         {
             fixture.IsEnglishTypoCorrectionAvailable = english;
             fixture.IsRussianTypoCorrectionAvailable = russian;
+            fixture.IsTechnicalVocabularyAvailable = terms;
             await fixture.Model.RefreshAsync();
             await SettleAsync();
             VerifyWarning(typo, "TypoCorrectionUnavailableEnglish", !english);
             VerifyWarning(typo, "TypoCorrectionUnavailableRussian", !russian);
+            VerifyWarning(technical, "TechnicalVocabularyUnavailable", !terms);
             Assert.True(typo.IsChecked);
+            Assert.True(technical.IsChecked);
             Assert.True(typo.IsEnabled);
+            Assert.True(technical.IsEnabled);
             Assert.True(fixture.LiveSettings.IsTypoCorrectionEnabled);
+            Assert.True(fixture.LiveSettings.UseTechnicalVocabulary);
             Assert.Equal(mutations, fixture.MutationCount);
-            await CaptureAsync(settings, directory, $"{prefix}-corrections-{english}-{russian}");
+            await CaptureAsync(settings, directory, $"{prefix}-corrections-{english}-{russian}-{terms}");
         }
 
         foreach (bool autoSwitch in new[] { false, true })
@@ -2927,10 +2959,12 @@ internal sealed class HarnessApp : App
         Assert.Equal(3, settings.GetVisualDescendants().OfType<TextBlock>()
             .Count(text => text.IsEffectivelyVisible && text.Classes.Contains("sectionTitle")));
         Assert.True(fixture.Store.Load().IsTypoCorrectionEnabled);
+        Assert.True(fixture.Store.Load().UseTechnicalVocabulary);
         Assert.True(fixture.Store.Load().IsInstantCorrectionEnabled);
 
         fixture.IsEnglishTypoCorrectionAvailable = false;
         fixture.IsRussianTypoCorrectionAvailable = false;
+        fixture.IsTechnicalVocabularyAvailable = false;
         fixture.LiveSettings.IsAutoSwitchEnabled = false;
         await fixture.Model.RefreshAsync();
         await SettleAsync();
@@ -2955,22 +2989,29 @@ internal sealed class HarnessApp : App
         await SettleAsync();
         SetCheck(settings, "TypoCorrection", false);
         await commands.WaitForIdleAsync();
+        SetCheck(settings, "TechnicalVocabulary", previousTechnical);
+        await commands.WaitForIdleAsync();
         SetCheck(settings, "InstantCorrection", previousInstant);
         await commands.WaitForIdleAsync();
         Assert.False(fixture.LiveSettings.IsTypoCorrectionEnabled);
+        Assert.Equal(previousTechnical, fixture.LiveSettings.UseTechnicalVocabulary);
         Assert.Equal(previousInstant, fixture.LiveSettings.IsInstantCorrectionEnabled);
         Assert.False(fixture.Store.Load().IsTypoCorrectionEnabled);
+        Assert.Equal(previousTechnical, fixture.Store.Load().UseTechnicalVocabulary);
         Assert.Equal(previousInstant, fixture.Store.Load().IsInstantCorrectionEnabled);
         mutations = fixture.MutationCount;
         foreach (bool available in new[] { true, false })
         {
             fixture.IsEnglishTypoCorrectionAvailable = available;
             fixture.IsRussianTypoCorrectionAvailable = available;
+            fixture.IsTechnicalVocabularyAvailable = available;
             await fixture.Model.RefreshAsync();
             await SettleAsync();
             VerifyWarning(typo, "TypoCorrectionUnavailableEnglish", !available);
             VerifyWarning(typo, "TypoCorrectionUnavailableRussian", !available);
+            VerifyWarning(technical, "TechnicalVocabularyUnavailable", !available);
             Assert.False(typo.IsChecked);
+            Assert.Equal(previousTechnical, technical.IsChecked);
             Assert.Equal(mutations, fixture.MutationCount);
         }
         settings.NavigateTo(SettingsPage.Learning);

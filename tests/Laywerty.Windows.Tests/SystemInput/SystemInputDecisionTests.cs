@@ -16,6 +16,140 @@ public class SystemInputDecisionTests
     private static readonly LayoutDescriptor Ru = new(
         LayoutProjection.RussianId, "Russian (ЙЦУКЕН)", Language.Russian, LayoutSupport.Supported);
 
+    [Theory]
+    [InlineData("1ю5ю3", "1.5.3")]
+    [InlineData("1б5", "1,5")]
+    [InlineData("м1ю5ю4", "v1.5.4")]
+    [InlineData("мю1ю5ю4", "v.1.5.4")]
+    [InlineData("пю1ю2", "п.1.2")]
+    [InlineData("рисю3", "рис.3")]
+    [InlineData("таблю2ю1", "табл.2.1")]
+    [InlineData("1.5ю3", "1.5.3")]
+    public void NumericCorrectionPreservesLayout(string input, string expected)
+    {
+        var fixture = new Fixture();
+        Assert.Equal(expected, fixture.Decision.EvaluateBoundary(input, Ru, Us, null)?.Replacement);
+        var result = fixture.Decision.EvaluateInstant(input, Ru, Us, null, input.Length);
+        Assert.NotNull(result);
+        Assert.Equal(expected, result.Value.Replacement);
+        Assert.False(result.Value.SwitchLayout);
+    }
+
+    [Theory]
+    [InlineData("еюьу", "t.me")]
+    [InlineData("нфюкг", "ya.ru")]
+    [InlineData("зрщещюозп", "photo.jpg")]
+    [InlineData("гыук\"учфьздуюсщь", "user@example.com")]
+    [InlineData("реезыЖ..учфьздуюсщь", "https://example.com")]
+    public void StructuredCorrectionSwitchesToEnglish(string input, string expected)
+    {
+        var fixture = new Fixture();
+        fixture.Settings.IsSmartCaseEnabled = true;
+        Assert.Equal(expected, fixture.Decision.EvaluateBoundary(input, Ru, Us, null, true)?.Replacement);
+        var result = fixture.Decision.EvaluateInstant(input, Ru, Us, null, input.Length, true);
+        Assert.NotNull(result);
+        Assert.Equal(expected, result.Value.Replacement);
+        Assert.True(result.Value.SwitchLayout);
+    }
+
+    [Fact]
+    public void ManualNumericCorrectionConvertsAllSeparators()
+    {
+        var fixture = new Fixture();
+        Assert.Null(fixture.Decision.EvaluateBoundary("1/5/3", Us, Ru, null));
+        var manual = fixture.Decision.EvaluateManual("1/2/3", Us, Ru, null);
+        Assert.Equal("1.2.3", manual?.Replacement);
+        Assert.False(manual!.Value.SwitchLayout);
+    }
+
+    [Theory]
+    [InlineData("еюьу!", "t.me!")]
+    [InlineData("(нфюкг)", "(ya.ru)")]
+    [InlineData("еюьую", "t.me.")]
+    public void StructuredBoundaryPreservesSurroundingPunctuation(string input, string expected)
+    {
+        var fixture = new Fixture();
+        Assert.Equal(expected, fixture.Decision.EvaluateBoundary(input, Ru, Us, null)?.Replacement);
+    }
+
+    [Fact]
+    public void StructuredCorrectionSupportsBritishEmailSeparator()
+    {
+        var fixture = new Fixture();
+        var uk = new LayoutDescriptor(LayoutProjection.UkId, "English (UK QWERTY)",
+            Language.English, LayoutSupport.Supported);
+        Assert.Equal("user@example.com",
+            fixture.Decision.EvaluateInstant("гыукЭучфьздуюсщь", Ru, uk, null, 16)?.Replacement);
+    }
+
+    [Theory]
+    [InlineData("отчёт.pdf")]
+    [InlineData("пример.рф")]
+    [InlineData("1.5.3")]
+    [InlineData("1,5")]
+    [InlineData("абв1ю2")]
+    [InlineData("1Ю5")]
+    [InlineData("1Б5")]
+    public void ExistingStructuredReadingsAreNotRewritten(string word)
+    {
+        var fixture = new Fixture();
+        fixture.Settings.IsSmartCaseEnabled = true;
+        Assert.Null(fixture.Decision.EvaluateBoundary(word, Ru, Us, null, true));
+        Assert.Null(fixture.Decision.EvaluateInstant(word, Ru, Us, null, word.Length, true));
+    }
+
+    [Fact]
+    public void NewRulesCanBeDisabledIndependently()
+    {
+        var fixture = new Fixture();
+        fixture.Settings.IsNumericCorrectionEnabled = false;
+        Assert.Null(fixture.Decision.EvaluateInstant("1ю5", Ru, Us, null, 3));
+        Assert.Equal("t.me", fixture.Decision.EvaluateInstant("еюьу", Ru, Us, null, 4)?.Replacement);
+        fixture.Settings.IsNumericCorrectionEnabled = true;
+        fixture.Settings.IsStructuredCorrectionEnabled = false;
+        Assert.Equal("1.5", fixture.Decision.EvaluateInstant("1ю5", Ru, Us, null, 3)?.Replacement);
+        Assert.Null(fixture.Decision.EvaluateInstant("еюьу", Ru, Us, null, 4));
+        fixture.Settings.IsShortWordCorrectionEnabled = false;
+        Assert.Null(fixture.Decision.ShortAlternative("f", Us, Ru));
+    }
+
+    [Fact]
+    public void PreviousLanguageCanResolveShortWordAtBoundary()
+    {
+        var fixture = new Fixture();
+        Assert.Null(fixture.Decision.EvaluateBoundary("f", Us, Ru, Language.English));
+        Assert.Equal("а", fixture.Decision.EvaluateBoundary("f", Us, Ru, Language.Russian)?.Replacement);
+    }
+
+    [Fact]
+    public void ShortPairDoesNotRewriteLearnedNeighbor()
+    {
+        var dictionary = WordDictionary.Load(new StringReader("hello"), new StringReader("где"));
+        var settings = new SwitcherSettings();
+        var manual = new LearnedWordsStore(settings, dictionary);
+        var now = DateTimeOffset.UtcNow;
+        Assert.True(manual.RestoreSnapshot(new LearnedWordsSnapshot(
+            [new LearnedWordEntry("ult", Language.English, 2, now, now, null, now)])));
+        var fixture = new Fixture(dictionary, learning: manual.GetEvidence(new PersonalFrequencyStore(settings, dictionary, manual)));
+        Assert.Null(fixture.Decision.EvaluateShortPair("ns", "ult", Us, Ru, true, false));
+    }
+
+    [Fact]
+    public void BuiltInCorrectionExamplesWithAvailableBaseDictionary()
+    {
+        string? directory = Environment.GetEnvironmentVariable("LAYWERTY_DICTIONARY_DIRECTORY");
+        using var stream = directory is null ? null : File.OpenRead(Path.Combine(directory, DictionaryPack.BaseFileName));
+        var dictionary = stream is null
+            ? WordDictionary.Load(new StringReader("hello"), new StringReader("можно\nгде"))
+            : DictionaryPack.LoadBase(stream);
+        var fixture = new Fixture(dictionary);
+        Assert.Equal("а можно", fixture.Decision.EvaluateShortPair("f", "vj;yj", Us, Ru, true, false)?.Replacement);
+        Assert.Equal("ты где", fixture.Decision.EvaluateShortPair("ns", "ult", Us, Ru, true, false)?.Replacement);
+        Assert.Equal("t.me", fixture.Decision.EvaluateInstant("еюьу", Ru, Us, null, 4)?.Replacement);
+        Assert.Equal("ya.ru", fixture.Decision.EvaluateInstant("нфюкг", Ru, Us, null, 5)?.Replacement);
+        Assert.Equal("photo.jpg", fixture.Decision.EvaluateInstant("зрщещюозп", Ru, Us, null, 9)?.Replacement);
+    }
+
     [Fact]
     public void WrongLayoutWordSwitchesLayoutAndReplacement()
     {
@@ -174,7 +308,8 @@ public class SystemInputDecisionTests
 
         public SystemInputDecision Decision { get; }
 
-        public Fixture(IWordDictionary? dictionary = null)
+        public Fixture(IWordDictionary? dictionary = null, TechnicalVocabulary? technicalVocabulary = null,
+            LearningEvidence? learning = null)
         {
             dictionary ??= new DictionaryFixture();
             Decision = new SystemInputDecision(
@@ -182,7 +317,8 @@ public class SystemInputDecisionTests
                 new InstantCorrectionAnalyzer(dictionary),
                 new ExceptionsService(Settings),
                 Settings,
-                dictionary, new TypoCorrector(new TestTypoLexicon(), dictionary));
+                dictionary, new TypoCorrector(new TestTypoLexicon(), dictionary), learning,
+                technicalVocabulary: technicalVocabulary);
         }
     }
 
@@ -195,6 +331,22 @@ public class SystemInputDecisionTests
         Assert.Null(fixture.Decision.EvaluateInstant("teh", Us, Ru, Language.English, 3));
         Assert.Equal(new CorrectedWord("the", Us.Id, false, false),
             fixture.Decision.EvaluateBoundary("teh", Us, Ru, Language.English));
+        Assert.True(fixture.Decision.EvaluateManual("teh", Us, Ru, Language.English)!.Value.SwitchLayout);
+    }
+
+    [Fact]
+    public void TechnicalProtectionPrecedesAutomaticTextCorrectionsButNotManualConversion()
+    {
+        var vocabulary = TechnicalVocabulary.Load(new StringReader(""), new StringReader(""),
+            new StringReader("teh\n"));
+        var fixture = new Fixture(technicalVocabulary: vocabulary);
+        fixture.Settings.IsTypoCorrectionEnabled = true;
+        fixture.Settings.IsSmartCaseEnabled = true;
+        Assert.Equal("the", fixture.Decision.EvaluateBoundary("teh", Us, Ru, Language.English)?.Replacement);
+
+        fixture.Settings.UseTechnicalVocabulary = true;
+        Assert.Null(fixture.Decision.EvaluateBoundary("teh", Us, Ru, Language.English));
+        Assert.Null(fixture.Decision.EvaluateBoundary("teh.", Us, Ru, Language.English, capitalizeSentenceStart: true));
         Assert.True(fixture.Decision.EvaluateManual("teh", Us, Ru, Language.English)!.Value.SwitchLayout);
     }
 

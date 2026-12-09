@@ -1,0 +1,11 @@
+async
+await
+dotnet
+foreach
+git
+linq
+msbuild
+nameof
+nuget
+stackalloc
+typeof

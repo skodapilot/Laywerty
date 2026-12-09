@@ -150,6 +150,7 @@ public sealed class SettingsBackupService(SwitcherSettings settings, LearnedWord
             {
                 IslandInTerminalsEnabled = source.Preferences.IslandInTerminalsEnabled ?? settings.IsIslandInTerminalsEnabled,
                 TypoCorrectionEnabled = source.Preferences.TypoCorrectionEnabled ?? settings.IsTypoCorrectionEnabled,
+                UseTechnicalVocabulary = source.Preferences.UseTechnicalVocabulary ?? settings.UseTechnicalVocabulary,
                 UseSpellingEvidence = source.Preferences.UseSpellingEvidence ?? settings.UseSpellingEvidence
             },
             WordExceptions = source.WordExceptions,

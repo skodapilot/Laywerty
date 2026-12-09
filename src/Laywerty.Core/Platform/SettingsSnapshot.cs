@@ -31,12 +31,18 @@ public sealed record DictionaryWordRow(string Word, Language Language, int Manua
 /// </summary>
 public sealed class SettingsSnapshot(
     SwitcherSettings settings, LearnedWordsStore manual, PersonalFrequencyStore personal,
-    bool isEnglishTypoCorrectionAvailable = false, bool isRussianTypoCorrectionAvailable = false)
+    bool isEnglishTypoCorrectionAvailable = false, bool isRussianTypoCorrectionAvailable = false,
+    bool isTechnicalVocabularyAvailable = false)
 {
     public bool IsAutoStartEnabled { get; } = settings.IsAutoStartEnabled;
     public bool IsAutoSwitchEnabled { get; } = settings.IsAutoSwitchEnabled;
     public bool IsInstantCorrectionEnabled { get; } = settings.IsInstantCorrectionEnabled;
+    public bool IsNumericCorrectionEnabled { get; } = settings.IsNumericCorrectionEnabled;
+    public bool IsShortWordCorrectionEnabled { get; } = settings.IsShortWordCorrectionEnabled;
+    public bool IsStructuredCorrectionEnabled { get; } = settings.IsStructuredCorrectionEnabled;
     public bool IsTypoCorrectionEnabled { get; } = settings.IsTypoCorrectionEnabled;
+    public bool UseTechnicalVocabulary { get; } = settings.UseTechnicalVocabulary;
+    public bool IsTechnicalVocabularyAvailable { get; } = isTechnicalVocabularyAvailable;
     public bool IsLearningEnabled { get; } = settings.IsLearningEnabled;
     public bool IsEnglishTypoCorrectionAvailable { get; } = isEnglishTypoCorrectionAvailable;
     public bool IsRussianTypoCorrectionAvailable { get; } = isRussianTypoCorrectionAvailable;

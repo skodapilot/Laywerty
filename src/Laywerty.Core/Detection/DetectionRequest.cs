@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Laywerty.Core.Dictionaries;
 
 namespace Laywerty.Core.Detection;
 
@@ -50,6 +51,10 @@ public sealed record DetectionRequest(
     /// <summary>Доказательства только по границам: активная Механизм A и продвинутые Механизмы C в нижнем
     /// регистре, объединённые по языку.</summary>
     public IReadOnlyDictionary<Language, IReadOnlySet<string>>? LearnedWords { get; init; }
+
+    /// <summary>Опциональное дополнительное точное слово и текущий токен доказательства защиты на границах
+    /// завершённых слов.</summary>
+    public TechnicalVocabulary? TechnicalVocabulary { get; init; }
 
     /// <summary>Опциональные явные доказательства завершённого слова в виде текста; никогда не используется
     /// для мгновенного или ручного преобразования.</summary>

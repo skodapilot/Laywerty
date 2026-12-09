@@ -338,20 +338,109 @@ public class LanguagePolicyCorpusTests(ITestOutputHelper output)
 
     [PinnedCorpusFact]
     [Trait("Category", "PinnedCorpus")]
+    public void TechnicalVocabularyComparisonByPartition()
+    {
+        var detector = new LanguageDetector(DetectionFixtures.PinnedDictionary.Value);
+        var instant = new InstantCorrectionAnalyzer(DetectionFixtures.PinnedDictionary.Value);
+        var vocabulary = TechnicalVocabularyTests.LoadSupplement();
+        var empty = TechnicalVocabulary.Load(new StringReader(""), new StringReader(""), new StringReader(""));
+        var comparisons = LoadCases().Select(c =>
+        {
+            var request = c.ToRequest();
+            var disabled = Evaluate(c, request, detector, instant);
+            Assert.Equal(disabled, Evaluate(c, request with { TechnicalVocabulary = empty }, detector, instant));
+            var enabled = Evaluate(c, request with { TechnicalVocabulary = vocabulary }, detector, instant);
+            if (c.IsPrefix)
+                Assert.Equal(disabled, enabled);
+            foreach (var mode in new[] { CorrectionMode.ManualOnly, CorrectionMode.Conservative, CorrectionMode.Contextual })
+            {
+                var selected = request with
+                {
+                    Mode = mode,
+                    Region = c.IsProse || c.Group == "prefix-prose" ? TextRegion.Prose : TextRegion.Code
+                };
+                var without = Evaluate(c, selected, detector, instant);
+                var with = Evaluate(c, selected with { TechnicalVocabulary = vocabulary }, detector, instant);
+                Assert.False(!c.ExpectedSwitch && !disabled.ShouldSwitch && without.ShouldSwitch,
+                    $"{c.Id} {c.Split} {c.CurrentLanguage} {mode}: new false correction versus disabled Inherit.");
+                Assert.False(!c.ExpectedSwitch && !enabled.ShouldSwitch && with.ShouldSwitch,
+                    $"{c.Id} {c.Split} {c.CurrentLanguage} {mode}: new false correction versus enabled Inherit.");
+                Assert.False(!c.ExpectedSwitch && !without.ShouldSwitch && with.ShouldSwitch,
+                    $"{c.Id} {c.Split} {c.CurrentLanguage} {mode}: new false correction with vocabulary enabled.");
+            }
+            string Outcome(DetectionResult result) =>
+                Classify(c.ExpectedSwitch, ParseLanguage(c.ExpectedLanguage), c.Expected, result);
+            return (Case: c, Disabled: new Measurement(c, disabled, Outcome(disabled)),
+                Enabled: new Measurement(c, enabled, Outcome(enabled)));
+        }).ToArray();
+
+        output.WriteLine("Partition | Scope | N | True corrections | False corrections | Misses | Correct abstentions | Wrong replacements");
+        foreach (string split in new[] { "all", "development", "held-out" })
+        {
+            var subset = comparisons.Where(row => split == "all" || row.Case.Split == split).ToArray();
+            foreach (bool enabled in new[] { false, true })
+            {
+                var rows = subset.Select(row => enabled ? row.Enabled : row.Disabled).ToArray();
+                var boundary = rows.Where(row => !row.Case.IsPrefix).ToArray();
+                string mode = enabled ? "enabled" : "disabled";
+                WriteCounts(split, $"{mode} boundary", boundary);
+                WriteCounts(split, $"{mode} EN->RU", boundary.Where(row => row.Case.CurrentLanguage == "en"));
+                WriteCounts(split, $"{mode} RU->EN", boundary.Where(row => row.Case.CurrentLanguage == "ru"));
+                WriteCounts(split, $"{mode} prose", boundary.Where(row => row.Case.IsProse));
+                WriteCounts(split, $"{mode} code", boundary.Where(row => !row.Case.IsProse));
+                WriteCounts(split, $"{mode} protected code", boundary.Where(row => !row.Case.IsProse &&
+                    (vocabulary.IsProtected(row.Case.Current) ||
+                     vocabulary.IsProtected(LanguageDetector.Core(row.Case.Current) ?? ""))));
+                WriteCounts(split, $"{mode} identifiers", boundary.Where(row => row.Case.Group == "identifiers"));
+                WriteCounts(split, $"{mode} prefix", rows.Where(row => row.Case.IsPrefix));
+                foreach (var group in rows.GroupBy(row => (row.Case.Group, row.Case.CurrentLanguage))
+                             .OrderBy(group => group.Key.Group, StringComparer.Ordinal)
+                             .ThenBy(group => group.Key.CurrentLanguage, StringComparer.Ordinal))
+                    WriteCounts(split, $"{mode} group {group.Key.Group} {group.Key.CurrentLanguage}", group);
+                foreach (var context in rows.GroupBy(row => (row.Case.IsPrefix, row.Case.CurrentLanguage,
+                                 row.Case.PreviousLanguage, row.Case.Terminal))
+                             .OrderBy(group => group.Key.IsPrefix)
+                             .ThenBy(group => group.Key.CurrentLanguage, StringComparer.Ordinal)
+                             .ThenBy(group => group.Key.PreviousLanguage, StringComparer.Ordinal)
+                             .ThenBy(group => group.Key.Terminal))
+                    WriteCounts(split, $"{mode} context {(context.Key.IsPrefix ? "prefix" : "boundary")} " +
+                        $"{context.Key.CurrentLanguage} previous={context.Key.PreviousLanguage ?? "none"} terminal={context.Key.Terminal}",
+                        context);
+            }
+        }
+
+        var changes = comparisons.Where(row => row.Disabled.Actual != row.Enabled.Actual).ToArray();
+        foreach (var row in changes)
+            output.WriteLine($"{row.Case.Id} [{row.Case.Split}/{row.Case.Group}] '{row.Case.Current}' / '{row.Case.Alternative}': " +
+                $"{row.Disabled.Outcome} -> {row.Enabled.Outcome}; expected '{row.Case.Expected}', " +
+                $"disabled '{row.Disabled.Actual.Replacement}', enabled '{row.Enabled.Actual.Replacement}'; " +
+                $"context {row.Disabled.Actual.ContextLanguage} -> {row.Enabled.Actual.ContextLanguage}.");
+
+        // Никакая отдельная запись ни в одной из партиций или направлений не может получить ложное
+        // исправление.
+        Assert.DoesNotContain(changes, row =>
+            row.Disabled.Outcome != "false-correction" && row.Enabled.Outcome == "false-correction");
+    }
+
+    [PinnedCorpusFact]
+    [Trait("Category", "PinnedCorpus")]
     public void ProtectedCodeCorpusRemainsUnchangedInExplicitModes()
     {
         var detector = new LanguageDetector(DetectionFixtures.PinnedDictionary.Value);
+        var vocabulary = TechnicalVocabularyTests.LoadSupplement();
         var rows = LoadCases().Where(c => c.Split == "held-out" && !c.IsPrefix && !c.IsProse).ToArray();
         Assert.Equal(404, rows.Length);
         var distinctTokens = rows.Select(c => (c.CurrentLanguage, c.Current)).Distinct().ToArray();
         Assert.Equal(342, distinctTokens.Length);
         Assert.Equal(199, distinctTokens.Count(token => token.CurrentLanguage == "en"));
         Assert.Equal(143, distinctTokens.Count(token => token.CurrentLanguage == "ru"));
+        Assert.DoesNotContain(rows, c => vocabulary.IsProtected(c.Current) ||
+            vocabulary.IsProtected(LanguageDetector.Core(c.Current) ?? ""));
         foreach (var row in rows)
         {
             foreach (var mode in new[] { CorrectionMode.ManualOnly, CorrectionMode.Conservative, CorrectionMode.Contextual })
             {
-                var request = row.ToRequest() with { Mode = mode, Region = TextRegion.Code };
+                var request = row.ToRequest() with { Mode = mode, Region = TextRegion.Code, TechnicalVocabulary = vocabulary };
                 DetectionFixtures.Expect(detector, request, false, row.Current);
             }
         }
@@ -474,6 +563,11 @@ public class LanguagePolicyCorpusTests(ITestOutputHelper output)
         var cases = LoadCases();
         Measure("boundary", cases.Where(c => !c.IsPrefix).Select(c => c.ToRequest()).ToArray(), detector.Detect);
         Measure("prefix", cases.Where(c => c.IsPrefix).Select(c => c.ToRequest()).ToArray(), instant.Evaluate);
+        var vocabulary = TechnicalVocabularyTests.LoadSupplement();
+        Measure("boundary with vocabulary", cases.Where(c => !c.IsPrefix)
+            .Select(c => c.ToRequest() with { TechnicalVocabulary = vocabulary }).ToArray(), detector.Detect);
+        Measure("prefix with vocabulary", cases.Where(c => c.IsPrefix)
+            .Select(c => c.ToRequest() with { TechnicalVocabulary = vocabulary }).ToArray(), instant.Evaluate);
     }
 
     private void Measure(string name, DetectionRequest[] requests, Func<DetectionRequest, DetectionResult> evaluate)

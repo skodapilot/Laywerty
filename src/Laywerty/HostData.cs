@@ -31,7 +31,7 @@ internal static class HostData
         var manual = LoadLocal(LearnedWordsName, path => new LearnedWordsStore(settings, dictionary, path));
         var personal = LoadLocal(FrequencyName, path => new PersonalFrequencyStore(settings, dictionary, manual, path));
         var owner = new SettingsOwner(settings, dictionary, manual, personal, clock, store,
-            hasBaseDictionary ? LoadTypoCorrector(options, dictionary) : null)
+            hasBaseDictionary ? LoadTypoCorrector(options, dictionary) : null, LoadTechnicalVocabulary(options))
         {
             HasBaseDictionary = hasBaseDictionary,
             RecoveredLocalData = recovered,
@@ -117,4 +117,26 @@ internal static class HostData
         }
     }
 
+    private static TechnicalVocabulary? LoadTechnicalVocabulary(HostOptions options)
+    {
+        string directory = options.DictionaryDirectory;
+        if (options.UsesStandardDictionaryLocation)
+        {
+            string personal = Path.Combine(options.DataDirectory, "Dictionaries", DictionaryPack.TechnicalFileName);
+            if (File.Exists(personal) || Directory.Exists(personal))
+                directory = Path.GetDirectoryName(personal)!;
+        }
+        string path = Path.Combine(directory, DictionaryPack.TechnicalFileName);
+        if (!options.IsIsolated && !File.Exists(path) && !Directory.Exists(path))
+            path = Path.Combine(AppContext.BaseDirectory, "Dictionaries", DictionaryPack.TechnicalFileName);
+        try
+        {
+            using var stream = File.OpenRead(HostPath.InspectFile(path).FullPath);
+            return DictionaryPack.LoadTechnical(stream);
+        }
+        catch (Exception ex) when (IsLocalDataError(ex))
+        {
+            return null;
+        }
+    }
 }

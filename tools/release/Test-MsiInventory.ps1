@@ -146,7 +146,7 @@ try {
         $identities.Add($path, $component[1])
     }
     if (-not $actual.SetEquals($ExpectedFiles)) { throw 'MSI files differ from the validated publish inventory.' }
-    foreach ($name in @('Laywerty.exe', 'Dictionaries/base.lwdpack')) {
+    foreach ($name in @('Laywerty.exe', 'Dictionaries/base.lwdpack', 'Dictionaries/technical.lwdpack')) {
         if (-not $actual.Contains($name)) { throw "Required MSI file missing: $name" }
     }
     $actions = @{}

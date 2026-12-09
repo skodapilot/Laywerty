@@ -71,6 +71,7 @@ internal sealed class SettingsFixture : ISettingsOwner, IApplicationServices, IS
     public bool IsAutoStartAvailable { get; set; }
     public bool IsEnglishTypoCorrectionAvailable { get; set; }
     public bool IsRussianTypoCorrectionAvailable { get; set; }
+    public bool IsTechnicalVocabularyAvailable { get; set; }
     public AutoStartRegistrationState AutoStartState { get; private set; } = AutoStartRegistrationState.Absent;
     public AutoStartRegistrationState GetAutoStartState() => IsAutoStartAvailable
         ? AutoStartState : AutoStartRegistrationState.Unavailable;
@@ -171,7 +172,8 @@ internal sealed class SettingsFixture : ISettingsOwner, IApplicationServices, IS
             SnapshotReads++;
             return new SettingsSnapshot(LiveSettings, manual, personal,
                 isEnglishTypoCorrectionAvailable: IsEnglishTypoCorrectionAvailable,
-                isRussianTypoCorrectionAvailable: IsRussianTypoCorrectionAvailable);
+                isRussianTypoCorrectionAvailable: IsRussianTypoCorrectionAvailable,
+                isTechnicalVocabularyAvailable: IsTechnicalVocabularyAvailable);
         });
     }
 

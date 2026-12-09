@@ -75,7 +75,7 @@ public sealed class LanguageDetector(IWordDictionary dictionary)
         // распознавание целевого слова добавляет словарное совпадение.
         if (baseline.ShouldSwitch || evidence.Current != SpellingReading.Unknown ||
             evidence.Alternative != SpellingReading.KnownWord ||
-            ScoreWord(ownWord, request.Current.Language) > 0 ||
+            ScoreWord(ownWord, request.Current.Language, request.TechnicalVocabulary) > 0 ||
             LearnedHitApplies(ownWord, request.Current.Language, request.LearnedWords))
             return baseline;
 
@@ -87,12 +87,13 @@ public sealed class LanguageDetector(IWordDictionary dictionary)
     private DetectionResult DetectConservative(DetectionRequest request, bool spellingTargetKnown = false)
     {
         string current = request.Current.Text;
+        var vocabulary = request.TechnicalVocabulary;
         if (!HasOtherLayout(request) || !current.EnumerateRunes().Any(Rune.IsLetter) ||
-            IsMixedScript(current) || CodeTokenPolicy.IsProtected(current))
+            IsMixedScript(current) || CodeTokenPolicy.IsProtected(current, vocabulary))
             return Keep(request, request.PreviousLanguage);
 
         var own = Projections(request.Current, current, request.AllowInferredTrailingKeyPeeling);
-        if (own.Any(reading => ScoreWord(reading.Core, request.Current.Language) > 0 ||
+        if (own.Any(reading => ScoreWord(reading.Core, request.Current.Language, vocabulary) > 0 ||
             LearnedHitApplies(reading.Core, request.Current.Language, request.LearnedWords)))
             return Keep(request, request.PreviousLanguage);
 
@@ -100,7 +101,7 @@ public sealed class LanguageDetector(IWordDictionary dictionary)
         // Даже короткое точное совпадение может сделать более длинное неоднозначным.
         var target = Projections(request.Alternative, current, request.AllowInferredTrailingKeyPeeling)
             .Where(reading => !IsMixedScript(reading.Core) &&
-                (spellingTargetKnown || ScoreWord(reading.Core, request.Alternative.Language) > 0))
+                (spellingTargetKnown || ScoreWord(reading.Core, request.Alternative.Language, vocabulary) > 0))
             .ToArray();
         if (target.Length == 0 || target.Any(reading => reading.Core != target[0].Core) ||
             target[0].Core.EnumerateRunes().Count(Rune.IsLetter) < DetectionThresholds.LegacyMinimumBoundaryLength)
@@ -123,6 +124,12 @@ public sealed class LanguageDetector(IWordDictionary dictionary)
         string? ownCore = Core(current.Text);
         if (ownCore != null && IsMixedScript(ownCore))
             ownCore = null;
+
+        // Как и правило пропуска, защита сохраняет текущий токен, не считая его свидетельством
+        // предшествующего естественно-языкового контекста.
+        if (protectCurrent && request.TechnicalVocabulary is { } vocabulary &&
+            (vocabulary.IsProtected(current.Text) || (ownCore != null && vocabulary.IsProtected(ownCore))))
+            return Keep(request, previous);
 
         var ownReadings = Projections(current, current.Text, request.AllowInferredTrailingKeyPeeling);
         var targetReadings = Projections(alternative, current.Text, request.AllowInferredTrailingKeyPeeling);
@@ -237,14 +244,17 @@ public sealed class LanguageDetector(IWordDictionary dictionary)
         int dictionaryScore = 0;
         foreach (var reading in readings)
         {
-            int score = ScoreWord(reading.Core, language);
+            int score = ScoreWord(reading.Core, language, request.TechnicalVocabulary);
             if (spellingKnown)
                 score = Math.Max(score, 80 + Math.Min(20, TextLength(reading.Core) * 2));
             // При равных оценках сохраняем полное отображение для обычных базовых слов.
-            // Для сокращений сохраняем явно введённую пунктуацию, если буквенная часть одинакова.
+            // Для сокращений и совпадений только в дополнительном словаре сохраняем явно введённую
+            // пунктуацию, если буквенная часть одинакова в обоих вариантах.
             bool preferLiteralTail = best != null && score > 0 && score == dictionaryScore &&
                 reading.Core == best.Core &&
-                CommonAbbreviations.Contains(language, reading.Core);
+                (CommonAbbreviations.Contains(language, reading.Core) ||
+                 request.TechnicalVocabulary?.Contains(language, reading.Core) == true &&
+                 ScoreWord(reading.Core, language) == 0);
             if (best == null || score > dictionaryScore || preferLiteralTail)
             {
                 best = reading;
@@ -270,7 +280,7 @@ public sealed class LanguageDetector(IWordDictionary dictionary)
         return total > 0 ? new Candidate(language, best, total, inDictionary) : null;
     }
 
-    private int ScoreWord(string word, Language language)
+    private int ScoreWord(string word, Language language, TechnicalVocabulary? vocabulary = null)
     {
         string lowered = word.ToLowerInvariant();
         int length = TextLength(lowered);
@@ -279,7 +289,7 @@ public sealed class LanguageDetector(IWordDictionary dictionary)
         if (length == 2)
             return TwoLetterWords(language).Contains(lowered) ? 84 : 0;
         return length >= 3 && (CommonAbbreviations.Contains(language, lowered) ||
-            dictionary.Contains(language, lowered))
+            dictionary.Contains(language, lowered) || vocabulary?.Contains(language, lowered) == true)
             ? 80 + Math.Min(20, length * 2) : 0;
     }
 
@@ -320,7 +330,7 @@ public sealed class LanguageDetector(IWordDictionary dictionary)
         Language targetLanguage = request.Alternative.Language;
         if (request.IsTerminal || ownCore == null || TextLength(ownCore) < 3 || TextLength(targetCore) < thresholds.MinimumBoundaryLength ||
             request.PreviousLanguage == ownLanguage || IsMixedScript(targetCore) ||
-            ScoreWord(ownCore, ownLanguage) != 0)
+            ScoreWord(ownCore, ownLanguage, request.TechnicalVocabulary) != 0)
             return false;
 
         return JunkMeter.IsJunk(ownCore, ownLanguage, dictionary.GetPossibleBigrams(ownLanguage)) &&

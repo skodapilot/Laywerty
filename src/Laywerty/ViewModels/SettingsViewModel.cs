@@ -24,7 +24,11 @@ public enum SettingToggle
     UpdatesAutoCheck,
     UpdatesAutoInstall,
     TypoCorrection,
-    Learning
+    Learning,
+    TechnicalVocabulary,
+    NumericCorrection,
+    ShortWordCorrection,
+    StructuredCorrection
 }
 
 /// <summary>
@@ -190,7 +194,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         Action<SwitcherSettings>? update = toggle switch
         {
             SettingToggle.InstantCorrection => settings => settings.IsInstantCorrectionEnabled = enabled,
+            SettingToggle.NumericCorrection => settings => settings.IsNumericCorrectionEnabled = enabled,
+            SettingToggle.ShortWordCorrection => settings => settings.IsShortWordCorrectionEnabled = enabled,
+            SettingToggle.StructuredCorrection => settings => settings.IsStructuredCorrectionEnabled = enabled,
             SettingToggle.TypoCorrection => settings => settings.IsTypoCorrectionEnabled = enabled,
+            SettingToggle.TechnicalVocabulary => settings => settings.UseTechnicalVocabulary = enabled,
             SettingToggle.Learning => settings => settings.IsLearningEnabled = enabled,
             SettingToggle.SingleShift => settings => settings.IsSingleShiftEnabled = enabled,
             SettingToggle.DoubleShift => settings => settings.IsDoubleShiftEnabled = enabled,

@@ -151,11 +151,15 @@ internal sealed record BackupPreferences
     public required bool DoubleShiftEnabled { get; init; }
     public required bool InstantCorrectionEnabled { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public bool? TypoCorrectionEnabled { get; init; }
-    [JsonInclude]
-    [JsonPropertyName("useTechnicalVocabulary")]
+    public bool? NumericCorrectionEnabled { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    private bool? RemovedTechnicalVocabulary { get => null; init { } }
+    public bool? ShortWordCorrectionEnabled { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? StructuredCorrectionEnabled { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? TypoCorrectionEnabled { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? UseTechnicalVocabulary { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? UseSpellingEvidence { get; init; }
     [JsonInclude]
@@ -182,7 +186,11 @@ internal sealed record BackupPreferences
         SingleShiftEnabled = settings.IsSingleShiftEnabled,
         DoubleShiftEnabled = settings.IsDoubleShiftEnabled,
         InstantCorrectionEnabled = settings.IsInstantCorrectionEnabled,
+        NumericCorrectionEnabled = settings.IsNumericCorrectionEnabled,
+        ShortWordCorrectionEnabled = settings.IsShortWordCorrectionEnabled,
+        StructuredCorrectionEnabled = settings.IsStructuredCorrectionEnabled,
         TypoCorrectionEnabled = settings.IsTypoCorrectionEnabled ? true : null,
+        UseTechnicalVocabulary = settings.UseTechnicalVocabulary ? true : null,
         UseSpellingEvidence = settings.UseSpellingEvidence ? true : null,
         SmartCaseEnabled = settings.IsSmartCaseEnabled,
         VerboseLogEnabled = settings.IsVerboseLogEnabled,
@@ -203,7 +211,11 @@ internal sealed record BackupPreferences
         settings.IsSingleShiftEnabled = SingleShiftEnabled;
         settings.IsDoubleShiftEnabled = DoubleShiftEnabled;
         settings.IsInstantCorrectionEnabled = InstantCorrectionEnabled;
+        settings.IsNumericCorrectionEnabled = NumericCorrectionEnabled ?? settings.IsNumericCorrectionEnabled;
+        settings.IsShortWordCorrectionEnabled = ShortWordCorrectionEnabled ?? settings.IsShortWordCorrectionEnabled;
+        settings.IsStructuredCorrectionEnabled = StructuredCorrectionEnabled ?? settings.IsStructuredCorrectionEnabled;
         settings.IsTypoCorrectionEnabled = TypoCorrectionEnabled ?? false;
+        settings.UseTechnicalVocabulary = UseTechnicalVocabulary ?? false;
         settings.UseSpellingEvidence = UseSpellingEvidence ?? false;
         settings.IsSmartCaseEnabled = SmartCaseEnabled;
         settings.IsVerboseLogEnabled = VerboseLogEnabled;

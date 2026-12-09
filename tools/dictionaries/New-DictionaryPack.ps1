@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Base')][string]$Kind,
+    [Parameter(Mandatory)][ValidateSet('Base', 'Technical')][string]$Kind,
     [string]$DictionaryDirectory,
     [string]$OutputPath,
     [ValidatePattern('^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')][string]$Version = '1.0.0'
@@ -9,15 +9,31 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repository = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-$projectDictionaryRoot = (Resolve-Path -LiteralPath (Join-Path $repository 'Resources/Dictionaries/base')).Path
-if (-not $DictionaryDirectory) { $DictionaryDirectory = $projectDictionaryRoot }
+$projectDictionaryRoot = (Resolve-Path (Join-Path $repository 'Resources/Dictionaries')).Path
+if (-not $DictionaryDirectory) {
+    $DictionaryDirectory = if ($Kind -eq 'Base') { Join-Path $projectDictionaryRoot 'base' } else { $projectDictionaryRoot }
+}
 $root = (Resolve-Path -LiteralPath $DictionaryDirectory).Path
-$id = 'language.base'
-$packName = 'base.lwdpack'
-$names = @('en_US.txt', 'ru_RU.txt')
-$license = Join-Path $root 'LICENSE.txt'
-$provenance = 'docs/porting/baseline-dictionary-approval.md'
-$limit = 16MB
+if ($Kind -eq 'Base') {
+    $id = 'language.base'
+    $packName = 'base.lwdpack'
+    $names = @('en_US.txt', 'ru_RU.txt')
+    $license = Join-Path $root 'LICENSE.txt'
+    $provenance = 'docs/porting/baseline-dictionary-approval.md'
+    $limit = 16MB
+} else {
+    $id = 'technical.general'
+    $packName = 'technical.lwdpack'
+    $names = @('technical-en.txt', 'technical-ru.txt', 'technical-protected.txt')
+    if ([string]::Equals($root, $projectDictionaryRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        $license = Join-Path $repository 'license/Laywerty/LICENSE.txt'
+        $provenance = 'docs/porting/dictionary-pack-format.md'
+    } else {
+        $license = Join-Path $root 'LICENSE.txt'
+        $provenance = 'user-supplied local data'
+    }
+    $limit = 1MB
+}
 if (-not $OutputPath) { $OutputPath = Join-Path $root $packName }
 $OutputPath = [IO.Path]::GetFullPath($OutputPath)
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
@@ -37,10 +53,10 @@ function Read-Input([string]$path, [int]$maxSize) {
 foreach ($name in $names) { $files[$name] = Read-Input (Join-Path $root $name) $limit }
 $files['LICENSE.txt'] = Read-Input $license $limit
 if ($files['LICENSE.txt'].Length -eq 0) { throw 'Dictionary license is empty.' }
-if ($files['en_US.txt'].Length -eq 0 -or $files['ru_RU.txt'].Length -eq 0) {
+if ($Kind -eq 'Base' -and ($files['en_US.txt'].Length -eq 0 -or $files['ru_RU.txt'].Length -eq 0)) {
     throw 'Both base dictionary inputs are required.'
 }
-if (-not [string]::Equals($root, $projectDictionaryRoot, [StringComparison]::OrdinalIgnoreCase) -and (
+if ($Kind -eq 'Base' -and (
     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([byte[]]$files['en_US.txt'])) -cne '7F11C501252C1C077FBE49A97414142F459B3668617878FDE8FD19FFADFCF9BF' -or
     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([byte[]]$files['ru_RU.txt'])) -cne 'DFA32A50A6A3D93CBEDDF4E279614D616D4ECFE0F82562A751D24F0D952885F6')) {
     $provenance = 'user-supplied local data'

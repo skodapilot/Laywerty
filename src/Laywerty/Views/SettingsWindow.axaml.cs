@@ -690,6 +690,9 @@ public partial class SettingsWindow : Window
     {
         var page = new CorrectionsPage();
         Toggle(page, SettingToggle.InstantCorrection, s => s.IsInstantCorrectionEnabled);
+        Toggle(page, SettingToggle.NumericCorrection, s => s.IsNumericCorrectionEnabled);
+        Toggle(page, SettingToggle.ShortWordCorrection, s => s.IsShortWordCorrectionEnabled);
+        Toggle(page, SettingToggle.StructuredCorrection, s => s.IsStructuredCorrectionEnabled);
         var instantAvailability = Find<TextBlock>(page, "InstantCorrectionAvailability");
         stateReaders.Add(() => instantAvailability.IsVisible = HasSettings && !model.IsAutoSwitchEnabled);
         Toggle(page, SettingToggle.TypoCorrection, s => s.IsTypoCorrectionEnabled);
@@ -699,6 +702,12 @@ public partial class SettingsWindow : Window
         {
             englishAvailability.IsVisible = model.Settings is { IsEnglishTypoCorrectionAvailable: false };
             russianAvailability.IsVisible = model.Settings is { IsRussianTypoCorrectionAvailable: false };
+        });
+        Toggle(page, SettingToggle.TechnicalVocabulary, s => s.UseTechnicalVocabulary);
+        var technicalAvailability = Find<TextBlock>(page, "TechnicalVocabularyAvailability");
+        snapshotReaders.Add(() =>
+        {
+            technicalAvailability.IsVisible = model.Settings is { IsTechnicalVocabularyAvailable: false };
         });
         Toggle(page, SettingToggle.SmartCase, s => s.IsSmartCaseEnabled);
         Toggle(page, SettingToggle.Yoficator, s => s.IsYoficatorEnabled);

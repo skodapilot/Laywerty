@@ -13,6 +13,179 @@ namespace Laywerty.Windows.Tests.SystemInput;
 
 public class SystemInputCoordinatorTests
 {
+    [Theory]
+    [InlineData("f", "vj;yj", "а можно")]
+    [InlineData("ns", "ult", "ты где")]
+    public void ShortWordCorrectionUsesFollowingWordAndOneReplacement(string first, string second, string expected)
+    {
+        var fixture = new Fixture();
+        fixture.Coordinator.Start();
+        foreach (char c in first)
+            fixture.Type(c);
+        fixture.Coordinator.OnEvent(Boundary());
+        Assert.Empty(fixture.Platform.Applied);
+        foreach (char c in second)
+            fixture.Type(c);
+        var applied = Assert.Single(fixture.Platform.Applied);
+        Assert.Equal(expected, applied.Plan.Replacement);
+        Assert.Equal(first.Length + second.Length + 1, applied.Plan.BackspaceCount);
+        Assert.Equal(LayoutProjection.RussianId, applied.Target);
+        Assert.Equal(expected.Split(' ')[1], fixture.Coordinator.Buffer.Word);
+    }
+
+    [Fact]
+    public void NumericCorrectionContinuesAfterFirstSeparatorWithoutSwitching()
+    {
+        var fixture = new Fixture();
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Coordinator.Start();
+        foreach (char c in "1ю5ю3")
+            fixture.Type(c);
+        Assert.Equal(new[] { "1.5", "1.5.3" },
+            fixture.Platform.Applied.Select(input => input.Plan.Replacement));
+        Assert.All(fixture.Platform.Applied, input => Assert.Null(input.Target));
+        Assert.Equal(0, fixture.Settings.Statistics.AutoSwitchCount);
+    }
+
+    [Fact]
+    public void NumericCorrectionDoesNotUseTextBeforePointerMovement()
+    {
+        var fixture = new Fixture();
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Coordinator.Start();
+        fixture.Type('1');
+        fixture.Type('ю');
+        fixture.Coordinator.OnEvent(Text('x') with { IsPointerAction = true });
+        fixture.Type('5');
+        Assert.Empty(fixture.Platform.Applied);
+        Assert.Equal("5", fixture.Coordinator.Buffer.Word);
+    }
+
+    [Fact]
+    public void AddressCorrectionAtBoundaryPreservesPreviousLanguage()
+    {
+        var fixture = new Fixture { InstantCorrectionEnabled = false };
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Coordinator.Start();
+        foreach (char c in "привет")
+            fixture.Type(c);
+        fixture.Coordinator.OnEvent(Boundary());
+        foreach (char c in "еюьу")
+            fixture.Type(c);
+        fixture.Coordinator.OnEvent(Boundary());
+        fixture.Platform.Next = Context(layoutHandle: UsHandle);
+        fixture.Type('h');
+        Assert.Equal(Language.Russian, fixture.Coordinator.PreviousLanguage);
+    }
+
+    [Fact]
+    public void AddressInParenthesesSurvivesShiftedInputAtBoundary()
+    {
+        var fixture = new Fixture { InstantCorrectionEnabled = false };
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Coordinator.Start();
+        foreach (char c in "(нфюкг)")
+            fixture.Coordinator.OnEvent(Text(c) with { Shift = c is '(' or ')' });
+        fixture.Coordinator.OnEvent(Boundary());
+        Assert.Equal("(ya.ru)", Assert.Single(fixture.Platform.Applied).Plan.Replacement);
+    }
+
+    [Fact]
+    public void NumericAndAddressCorrectionsDoNotTrainWordDictionary()
+    {
+        var fixture = new Fixture();
+        var feedback = new List<BackgroundLearningFeedback>();
+        fixture.Coordinator.LearningSink = item => { feedback.Add(item); return true; };
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Coordinator.Start();
+        foreach (char c in "1ю5ю3")
+            fixture.Type(c);
+        fixture.Coordinator.OnEvent(Boundary());
+        foreach (char c in "еюьу")
+            fixture.Type(c);
+        fixture.Platform.Next = Context(layoutHandle: UsHandle);
+        fixture.Coordinator.OnEvent(Boundary());
+        Assert.Equal(3, fixture.Platform.Applied.Count);
+        Assert.Empty(feedback);
+        Assert.Null(fixture.Coordinator.PreviousLanguage);
+    }
+
+    [Fact]
+    public void StructuredCorrectionRetainsShiftedEmailSeparatorAndSkipsCapitalization()
+    {
+        var fixture = new Fixture();
+        fixture.Settings.IsSmartCaseEnabled = true;
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Platform.InputStartLength = 15;
+        fixture.Coordinator.Start();
+        foreach (char c in "гыук\"учфьздуюсщ")
+            fixture.Coordinator.OnEvent(Text(c) with { Shift = c == '"' });
+        var applied = Assert.Single(fixture.Platform.Applied);
+        Assert.Equal("user@example.co", applied.Plan.Replacement);
+        Assert.Equal(LayoutProjection.UsId, applied.Target);
+        fixture.Platform.Next = Context(layoutHandle: UsHandle);
+        fixture.Type('m');
+        Assert.Equal("user@example.com", fixture.Coordinator.Buffer.Word);
+        Assert.Single(fixture.Platform.Applied);
+    }
+
+    [Theory]
+    [InlineData("plan", "B", false)]
+    [InlineData("5", "шт", true)]
+    public void ShortWordCorrectionPreservesIntentionalTokens(string first, string second, bool russian)
+    {
+        var fixture = new Fixture();
+        fixture.Platform.Next = Context(layoutHandle: russian ? RussianHandle : UsHandle);
+        fixture.Coordinator.Start();
+        foreach (char c in first)
+            fixture.Type(c);
+        fixture.Coordinator.OnEvent(Boundary());
+        foreach (char c in second)
+            fixture.Type(c);
+        fixture.Coordinator.OnEvent(Boundary());
+        Assert.Empty(fixture.Platform.Applied);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShortWordCorrectionDoesNotRewriteAcrossPointerAction(bool afterSpace)
+    {
+        var fixture = new Fixture();
+        fixture.Coordinator.Start();
+        fixture.Type('f');
+        if (afterSpace)
+            fixture.Coordinator.OnEvent(Boundary());
+        fixture.Coordinator.OnEvent(Text('x') with { IsPointerAction = true });
+        if (!afterSpace)
+            fixture.Coordinator.OnEvent(Boundary());
+        foreach (char c in "vj;yj")
+            fixture.Type(c);
+        fixture.Coordinator.OnEvent(Boundary());
+        Assert.DoesNotContain(fixture.Platform.Applied, input => input.Plan.Replacement.Contains(' '));
+    }
+
+    [Theory]
+    [InlineData("ult", "ты где")]
+    [InlineData("ult!", "ты где!")]
+    [InlineData("ult.", "ты где.")]
+    public void ShortWordCorrectionUsesBoundaryWhenInstantDisabled(string second, string expected)
+    {
+        var fixture = new Fixture { InstantCorrectionEnabled = false };
+        fixture.Coordinator.Start();
+        fixture.Type('n');
+        fixture.Type('s');
+        fixture.Coordinator.OnEvent(Boundary());
+        foreach (char c in second)
+            fixture.Type(c);
+        Assert.Empty(fixture.Platform.Applied);
+        fixture.Coordinator.OnEvent(Boundary());
+        var applied = Assert.Single(fixture.Platform.Applied);
+        Assert.Equal(expected, applied.Plan.Replacement);
+        Assert.True(applied.Plan.TrailingSpace);
+        Assert.Equal(4 + second.Length, applied.Plan.BackspaceCount);
+    }
+
     [Fact]
     public void IgnoresOwnInjectedMarker()
     {
@@ -1358,8 +1531,8 @@ public class SystemInputCoordinatorTests
     private sealed class DictionaryFixture : IWordDictionary
     {
         public bool Contains(Language language, string word) =>
-            language == Language.Russian && word is "привет" or "мир" ||
-            language == Language.English && word is "hello" or "wind" or "windows";
+            language == Language.Russian && word is "привет" or "мир" or "можно" or "где" ||
+            language == Language.English && word is "hello" or "wind" or "windows" or "plan" or "f" or "ns";
 
         public bool HasPrefix(Language language, string prefix) =>
             language == Language.Russian && "привет".StartsWith(prefix, StringComparison.Ordinal);

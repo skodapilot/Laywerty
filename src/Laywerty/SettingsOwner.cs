@@ -21,13 +21,15 @@ internal sealed class SettingsOwner : ISettingsOwner
     private readonly LanguageDetector detector;
     private readonly InstantCorrectionAnalyzer instant;
     private readonly TypoCorrector? typoCorrector;
+    private readonly TechnicalVocabulary? technicalVocabulary;
     private readonly SettingsBackupService backup;
     private readonly CorrectionFeedbackTracker feedback;
     private readonly SemaphoreSlim serial = new(1, 1);
 
     public SettingsOwner(SwitcherSettings settings, IWordDictionary dictionary,
         LearnedWordsStore learnedWords, PersonalFrequencyStore frequency,
-        TimeProvider? clock = null, SettingsStore? settingsStore = null, TypoCorrector? typoCorrector = null)
+        TimeProvider? clock = null, SettingsStore? settingsStore = null, TypoCorrector? typoCorrector = null,
+        TechnicalVocabulary? technicalVocabulary = null)
     {
         this.settings = settings;
         this.settingsStore = settingsStore;
@@ -35,6 +37,7 @@ internal sealed class SettingsOwner : ISettingsOwner
         this.frequency = frequency;
         this.dictionary = dictionary;
         this.typoCorrector = typoCorrector;
+        this.technicalVocabulary = technicalVocabulary;
         this.clock = clock ?? TimeProvider.System;
         settings.Validate();
         RemoveRetiredPreferences();
@@ -55,13 +58,14 @@ internal sealed class SettingsOwner : ISettingsOwner
 
     public SystemInputDecision CreateSystemInputDecision(SwitcherSettings settings) =>
         ReferenceEquals(settings, PublishedInput.Settings) ? PublishedInput.Decision :
-            new(detector, instant, new ExceptionsService(settings), settings, dictionary, typoCorrector);
+            new(detector, instant, new ExceptionsService(settings), settings, dictionary, typoCorrector,
+                technicalVocabulary: technicalVocabulary);
 
     private SystemInputSnapshot BuildSystemInputSnapshot()
     {
         var copy = SettingsStore.DetachedCopy(settings);
         return new(copy, new(detector, instant, new ExceptionsService(copy), copy, dictionary,
-            typoCorrector, learnedWords.GetEvidence(frequency)));
+            typoCorrector, learnedWords.GetEvidence(frequency), technicalVocabulary));
     }
 
     internal bool ApplyLearningFeedback(BackgroundLearningFeedback item)
@@ -128,7 +132,7 @@ internal sealed class SettingsOwner : ISettingsOwner
     public ValueTask<SettingsSnapshot> GetSettingsSnapshotAsync() =>
         WithOwnerAsync(() => new SettingsSnapshot(settings, learnedWords, frequency,
             typoCorrector?.IsAvailable(Language.English) == true,
-            typoCorrector?.IsAvailable(Language.Russian) == true));
+            typoCorrector?.IsAvailable(Language.Russian) == true, technicalVocabulary is not null));
 
 
     public async ValueTask DeleteWordAsync(string word, Language language)

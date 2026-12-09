@@ -129,14 +129,17 @@ public class SpellingEvidenceTests
     }
 
     [Fact]
-    public void AmbiguousPeelingAndStructuredTokensAreIneligible()
+    public void AmbiguousPeelingAndCuratedProtectionAreIneligible()
     {
         var request = Request("ghbdtn.", "привет.") with
         {
             Alternative = new("привет.", Language.Russian) { TextWithoutTrailingKeys = "приве" }
         };
         Assert.False(SpellingEvidence.TryGetWords(request, out _, out _));
-        Assert.False(SpellingEvidence.TryGetWords(Request("asyncValue", "фынтсМфдгу"), out _, out _));
+        Assert.False(SpellingEvidence.TryGetWords(Request("async", "фынтс") with
+        {
+            TechnicalVocabulary = TechnicalVocabularyTests.LoadSupplement()
+        }, out _, out _));
         Assert.False(SpellingEvidence.TryGetWords(Request(new string('a', 65), new string('ф', 65)), out _, out _));
     }
 

@@ -55,13 +55,13 @@ public sealed class SwitcherSettings
 
     [JsonRequired]
     public bool IsInstantCorrectionEnabled { get; set; } = true;
+    public bool IsNumericCorrectionEnabled { get; set; } = true;
+    public bool IsShortWordCorrectionEnabled { get; set; } = true;
+    public bool IsStructuredCorrectionEnabled { get; set; } = true;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsTypoCorrectionEnabled { get; set; }
-    // Принимаем настройку прежних версий, но больше не сохраняем её.
-    [JsonInclude]
-    [JsonPropertyName("useTechnicalVocabulary")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    private bool RemovedTechnicalVocabulary { get => false; set { } }
+    public bool UseTechnicalVocabulary { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool UseSpellingEvidence { get; set; }
     [JsonRequired]

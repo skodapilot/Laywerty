@@ -21,6 +21,7 @@ public static class DictionaryPack
     };
 
     public const string BaseFileName = "base.lwdpack";
+    public const string TechnicalFileName = "technical.lwdpack";
 
     /// <summary>Загружает обязательный пакет двух базовых языков, не закрывая входной поток.</summary>
     public static IWordDictionary LoadBase(Stream stream)
@@ -35,6 +36,17 @@ public static class DictionaryPack
         if (!englishEvidence.HasUsableWord || !russianEvidence.HasUsableWord)
             throw new InvalidDataException("Both dictionaries must contain language-appropriate words.");
         return dictionary;
+    }
+
+    /// <summary>Загружает дополнительную лексику границы слова, не закрывая входной поток.</summary>
+    public static TechnicalVocabulary LoadTechnical(Stream stream)
+    {
+        var files = ReadFiles(stream, "technical.general", MiB,
+            ["technical-en.txt", "technical-ru.txt", "technical-protected.txt", "LICENSE.txt", "sources.json"]);
+        using var english = OpenText(files["technical-en.txt"]);
+        using var russian = OpenText(files["technical-ru.txt"]);
+        using var protectedTerms = OpenText(files["technical-protected.txt"]);
+        return TechnicalVocabulary.Load(english, russian, protectedTerms);
     }
 
     private static Dictionary<string, byte[]> ReadFiles(Stream stream, string expectedId, int maxFileSize,

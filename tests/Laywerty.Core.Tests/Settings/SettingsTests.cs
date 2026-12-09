@@ -13,6 +13,28 @@ public class SettingsTests : IDisposable
     private string SettingsPath => Path.Combine(directory, "settings.json");
 
     [Fact]
+    public void BuiltInCorrectionDefaultsSurviveMissingFieldsAndExplicitFalse()
+    {
+        var json = JsonSerializer.SerializeToNode(new SwitcherSettings())!.AsObject();
+        foreach (string name in new[] { "IsNumericCorrectionEnabled", "IsShortWordCorrectionEnabled", "IsStructuredCorrectionEnabled" })
+        {
+            Assert.True(json[name]!.GetValue<bool>());
+            json.Remove(name);
+        }
+        var restored = json.Deserialize<SwitcherSettings>()!;
+        var roundTrip = JsonSerializer.SerializeToNode(restored)!.AsObject();
+        foreach (string name in new[] { "IsNumericCorrectionEnabled", "IsShortWordCorrectionEnabled", "IsStructuredCorrectionEnabled" })
+        {
+            Assert.True(roundTrip[name]!.GetValue<bool>());
+            roundTrip[name] = false;
+        }
+        var disabled = JsonSerializer.SerializeToNode(roundTrip.Deserialize<SwitcherSettings>())!.AsObject();
+        Assert.False(disabled["IsNumericCorrectionEnabled"]!.GetValue<bool>());
+        Assert.False(disabled["IsShortWordCorrectionEnabled"]!.GetValue<bool>());
+        Assert.False(disabled["IsStructuredCorrectionEnabled"]!.GetValue<bool>());
+    }
+
+    [Fact]
     public void DetachedCopyRoundTripsTheWholeContractAndSharesStatistics()
     {
         var source = new SwitcherSettings
@@ -20,6 +42,7 @@ public class SettingsTests : IDisposable
             IsAutoSwitchEnabled = false,
             ActiveLayoutIds = ["windows:us", "windows:ru"],
             ThemePreference = ThemePreference.Dark,
+            UseTechnicalVocabulary = true,
             WordExceptions = ["привет"],
             GameModeDeniedApps = ImmutableHashSet.Create("editor")
         };
@@ -149,6 +172,7 @@ public class SettingsTests : IDisposable
         settings.IsAutoStartEnabled = true;
         settings.IsAutoSwitchEnabled = false;
         settings.IsInstantCorrectionEnabled = false;
+        settings.UseTechnicalVocabulary = true;
         settings.UseSpellingEvidence = true;
         settings.IsLayoutSoundEnabled = false;
         settings.LayoutSoundName = "Glass";
@@ -191,6 +215,7 @@ public class SettingsTests : IDisposable
         Assert.True(loaded.IsAutoStartEnabled);
         Assert.False(loaded.IsAutoSwitchEnabled);
         Assert.False(loaded.IsInstantCorrectionEnabled);
+        Assert.True(loaded.UseTechnicalVocabulary);
         Assert.True(loaded.UseSpellingEvidence);
         Assert.True(loaded.IsSoundEnabled);
         Assert.False(loaded.IsLayoutSoundEnabled);
@@ -376,12 +401,9 @@ public class SettingsTests : IDisposable
         Assert.False(document["settings"]!["appProfiles"]!["editor"]!.AsObject().ContainsKey("mode"));
 
         var loaded = store.Load();
+        Assert.False(loaded.UseTechnicalVocabulary);
         Assert.False(loaded.UseSpellingEvidence);
         Assert.Equal(new ApplicationProfile(), loaded.AppProfiles["editor"]);
-        document["settings"]!["useTechnicalVocabulary"] = true;
-        File.WriteAllText(SettingsPath, document.ToJsonString());
-        store.Save(store.Load());
-        Assert.False(JsonNode.Parse(File.ReadAllText(SettingsPath))!["settings"]!.AsObject().ContainsKey("useTechnicalVocabulary"));
     }
 
     [Theory]

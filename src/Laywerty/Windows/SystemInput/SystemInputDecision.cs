@@ -12,13 +12,19 @@ namespace Laywerty.Windows.SystemInput;
 /// появиться (null, когда раскладка не изменилась), изменяется ли раскладка при
 /// коррекции и произошла ли она через механизм обучения слов.
 /// </summary>
-public readonly record struct CorrectedWord(string Replacement, string? TargetLayoutId, bool SwitchLayout, bool WasLearned);
+public readonly record struct CorrectedWord(string Replacement, string? TargetLayoutId, bool SwitchLayout, bool WasLearned)
+{
+    internal bool IsStructured { get; init; }
+    internal int PrefixLength { get; init; }
+    internal string? LastWord { get; init; }
+}
 
 /// <summary>
 /// Принимает решение о коррекции одного слова на основе разрешённой активной пары
 /// раскладок. Это чистый механизм принятия решений без изменяемого состояния:
 /// вызывающие стороны предоставляют слово, введённое в текущей раскладке и
-/// разрешённые текущий/альтернативный дескрипторы.
+/// разрешённые текущий/альтернативный дескрипторы. Дополнительная техническая лексика
+/// используется только на границе слова.
 /// </summary>
 public sealed class SystemInputDecision
 {
@@ -29,10 +35,12 @@ public sealed class SystemInputDecision
     private readonly IWordDictionary dictionary;
     private readonly TypoCorrector? typoCorrector;
     private readonly LearningEvidence? learning;
+    private readonly TechnicalVocabulary? technicalVocabulary;
 
     public SystemInputDecision(LanguageDetector detector, InstantCorrectionAnalyzer instant,
         ExceptionsService exceptions, SwitcherSettings settings, IWordDictionary dictionary,
-        TypoCorrector? typoCorrector = null, LearningEvidence? learning = null)
+        TypoCorrector? typoCorrector = null, LearningEvidence? learning = null,
+        TechnicalVocabulary? technicalVocabulary = null)
     {
         this.detector = detector;
         this.instant = instant;
@@ -41,22 +49,49 @@ public sealed class SystemInputDecision
         this.dictionary = dictionary;
         this.typoCorrector = typoCorrector;
         this.learning = learning;
+        this.technicalVocabulary = technicalVocabulary;
     }
 
     /// <summary>Принимает решение о коррекции завершённого слова на границе слова.</summary>
     public CorrectedWord? EvaluateBoundary(string word, LayoutDescriptor current, LayoutDescriptor alternative,
-        Language? previousLanguage, bool capitalizeSentenceStart = false)
+        Language? previousLanguage, bool capitalizeSentenceStart = false) =>
+        EvaluateBoundary(word, current, alternative, previousLanguage, capitalizeSentenceStart, previousLanguage);
+
+    internal CorrectedWord? EvaluateBoundary(string word, LayoutDescriptor current, LayoutDescriptor alternative,
+        Language? previousLanguage, bool capitalizeSentenceStart, Language? shortContextLanguage)
     {
         if (!TryResolve(word, current, alternative, out string alt))
             return null;
 
+        var vocabulary = settings.UseTechnicalVocabulary ? technicalVocabulary : null;
+        string? core = vocabulary is not null ? LanguageDetector.Core(word) : null;
+        if (vocabulary is not null &&
+            (vocabulary.IsProtected(word) || core != null && vocabulary.IsProtected(core)))
+            return null;
+
         bool excepted = IsExcepted(word);
+        if (TryStructured(word, alt, current, alternative, excepted, out var structured))
+            return structured;
         if (TryLiteral(word, current, excepted, capitalizeSentenceStart, out CorrectedWord? literal))
             return literal;
         if (excepted)
             return null;
 
-        var reading = BuildRequest(word, alt, current, alternative, previousLanguage, bufferedKeyCount: null);
+        if (settings.IsShortWordCorrectionEnabled && IsShortWord(word))
+        {
+            if (ShortAlternative(word, current, alternative) is { } shortWord)
+                return shortContextLanguage == alternative.Language
+                    ? new CorrectedWord(CapitalizeSentence(shortWord, capitalizeSentenceStart), alternative.Id, true, false)
+                    : null;
+            if (IsProtectedShortWord(word, current.Language!.Value))
+            {
+                string? normalized = capitalizeSentenceStart ? NormalizeCase(word, true) : null;
+                return normalized is null ? null : new CorrectedWord(normalized, current.Id, false, false);
+            }
+        }
+
+        var reading = BuildRequest(word, alt, current, alternative, previousLanguage, bufferedKeyCount: null)
+            with { TechnicalVocabulary = vocabulary };
         var result = detector.Detect(reading);
         if (result.ShouldSwitch)
             return new CorrectedWord(CapitalizeSentence(result.Replacement, capitalizeSentenceStart),
@@ -65,6 +100,7 @@ public sealed class SystemInputDecision
                  LanguageDetector.LearnedHitApplies(targetCore, alternative.Language!.Value, reading.LearnedWords)));
 
         if (settings.IsTypoCorrectionEnabled &&
+            !(core != null && vocabulary?.Contains(current.Language!.Value, core) == true) &&
             !LanguageDetector.LearnedHitApplies(word.TrimEnd('.', ',', '!', '?', ':', ';'),
                 current.Language!.Value, settings.IsLearningEnabled ? learning?.LearnedWords : null) &&
             typoCorrector?.Correct(word, current.Language!.Value, exceptions, settings.IsYoficatorEnabled) is { } corrected)
@@ -83,6 +119,8 @@ public sealed class SystemInputDecision
             return null;
         if (IsExcepted(word))
             return null;
+        if (TryStructured(word, alt, current, alternative, excepted: false, out var structured))
+            return structured;
         if (settings.IsLearningEnabled && learning?.InstantLearnedWords.TryGetValue(current.Language!.Value, out var learned) == true &&
             learned.Any(candidate => candidate.StartsWith(word, StringComparison.OrdinalIgnoreCase)))
             return null;
@@ -98,8 +136,7 @@ public sealed class SystemInputDecision
     /// <summary>
     /// Принимает решение об явном, принудительном преобразовании раскладки. Исправления опечаток,
     /// умная капитализация и преобразования ё намеренно пропускаются, а исключения
-    /// никогда не отклоняются: ручное преобразование всегда создаёт отображение другой
-    /// раскладки (или null, если пара или проекция не могут быть разрешены).
+    /// никогда не отклоняются. Числовые разделители исправляются без смены раскладки.
     /// </summary>
     public CorrectedWord? EvaluateManual(string word, LayoutDescriptor current, LayoutDescriptor alternative,
         Language? previousLanguage)
@@ -107,10 +144,120 @@ public sealed class SystemInputDecision
         if (!TryResolve(word, current, alternative, out string alt))
             return null;
 
+        if (StructuredTokenCorrection.ManualNumericReplacement(word, current, alternative) is { } numeric)
+            return new CorrectedWord(numeric, current.Id, false, false) { IsStructured = true };
+
         var reading = BuildRequest(word, alt, current, alternative, previousLanguage, bufferedKeyCount: null);
         var target = detector.SwapTarget(reading);
-        return target is null ? null : new CorrectedWord(target.Text, alternative.Id, true, false);
+        return target is null ? null : new CorrectedWord(target.Text, alternative.Id, true, false)
+        {
+            IsStructured = StructuredTokenCorrection.IsNumeric(word) ||
+                StructuredTokenCorrection.IsAddressOrFile(word) ||
+                StructuredTokenCorrection.IsAddressOrFile(target.Text)
+        };
     }
+
+    private bool TryStructured(string word, string alt, LayoutDescriptor current, LayoutDescriptor alternative,
+        bool excepted, out CorrectedWord? correction)
+    {
+        correction = null;
+        if (excepted)
+            return false;
+        if (settings.IsNumericCorrectionEnabled)
+        {
+            if (StructuredTokenCorrection.NumericReplacement(word, current, alternative) is { } number)
+            {
+                correction = new CorrectedWord(number, current.Id, false, false) { IsStructured = true };
+                return true;
+            }
+            if (StructuredTokenCorrection.IsNumeric(word))
+                return true;
+        }
+        if (!settings.IsStructuredCorrectionEnabled)
+            return false;
+        if (StructuredTokenCorrection.IsAddressOrFile(word))
+            return true;
+        if (current.Language != Language.Russian || alternative.Language != Language.English ||
+            detector.IsDictionaryWord(word, Language.Russian) ||
+            dictionary.HasPrefix(Language.Russian, word.ToLowerInvariant()))
+            return false;
+        if (StructuredTokenCorrection.ProjectedReplacement(word, alt) is { } replacement)
+        {
+            correction = new CorrectedWord(replacement, alternative.Id, true, false) { IsStructured = true };
+            return true;
+        }
+        return StructuredTokenCorrection.IsProjectedStructure(alt, complete: false);
+    }
+
+    private static bool IsShortWord(string word) => word.Length is 1 or 2 && word.All(char.IsLetter);
+
+    private bool IsProtectedShortWord(string word, Language language) =>
+        word.Any(char.IsUpper) ||
+        language == Language.Russian && word is "шт" or "кг" or "см" or "мм" or "км" or "мг" or "мл" or "гр" ||
+        detector.IsDictionaryWord(word, language) ||
+        LanguageDetector.LearnedHitApplies(word.ToLowerInvariant(), language,
+            settings.IsLearningEnabled ? learning?.LearnedWords : null) ||
+        (settings.UseTechnicalVocabulary && technicalVocabulary?.IsProtected(word) == true);
+
+    internal string? ShortAlternative(string word, LayoutDescriptor current, LayoutDescriptor alternative)
+    {
+        if (!settings.IsShortWordCorrectionEnabled || !IsShortWord(word) ||
+            !TryResolve(word, current, alternative, out string alt) || !IsShortWord(alt) ||
+            IsExcepted(word) || IsProtectedShortWord(word, current.Language!.Value))
+            return null;
+        return detector.IsDictionaryWord(alt, alternative.Language!.Value) ? alt : null;
+    }
+
+    internal CorrectedWord? EvaluateShortPair(string previous, string word, LayoutDescriptor current,
+        LayoutDescriptor alternative, bool boundary, bool capitalizeSentenceStart)
+    {
+        if (ShortAlternative(previous, current, alternative) is not { } shortWord ||
+            word.Length < 3 || IsExcepted(word) ||
+            !TryResolve(word, current, alternative, out string alt))
+            return null;
+
+        string ownCore = boundary ? word.TrimEnd('.', ',', '!', '?', ':', ';') : word;
+        string targetCore = boundary ? alt.TrimEnd('.', ',', '!', '?', ':', ';') : alt;
+        if (boundary && (!targetCore.All(char.IsLetter) ||
+            !detector.IsDictionaryWord(targetCore, alternative.Language!.Value)) &&
+            ownCore.Length != word.Length && TryResolve(ownCore, current, alternative, out string projectedCore))
+        {
+            targetCore = projectedCore;
+            alt = projectedCore + word[ownCore.Length..];
+        }
+        Language ownLanguage = current.Language!.Value;
+        Language targetLanguage = alternative.Language!.Value;
+        if (targetCore.Length < 3 || !targetCore.All(char.IsLetter) ||
+            !detector.IsDictionaryWord(targetCore, targetLanguage) || IsExcepted(ownCore) ||
+            detector.IsDictionaryWord(ownCore, ownLanguage) ||
+            LanguageDetector.LearnedHitApplies(ownCore.ToLowerInvariant(), ownLanguage,
+                settings.IsLearningEnabled ? learning?.LearnedWords : null) ||
+            (!boundary && dictionary.HasPrefix(ownLanguage, ownCore.ToLowerInvariant())) ||
+            (settings.UseTechnicalVocabulary && technicalVocabulary?.IsProtected(ownCore) == true))
+            return null;
+
+        return new CorrectedWord(CapitalizeSentence(shortWord, capitalizeSentenceStart) + " " + alt,
+            alternative.Id, true, false)
+        {
+            PrefixLength = previous.Length + 1,
+            LastWord = alt
+        };
+    }
+
+    internal bool IsNeutralToken(string word, LayoutDescriptor current, LayoutDescriptor alternative)
+    {
+        if (settings.IsNumericCorrectionEnabled && StructuredTokenCorrection.IsNumeric(word) ||
+            settings.IsStructuredCorrectionEnabled && StructuredTokenCorrection.IsAddressOrFile(word))
+            return true;
+        return settings.IsStructuredCorrectionEnabled && current.Language == Language.Russian &&
+            TryResolve(word, current, alternative, out string alt) &&
+            !detector.IsDictionaryWord(word, Language.Russian) &&
+            StructuredTokenCorrection.ProjectedReplacement(word, alt) is not null;
+    }
+
+    internal Language? WordEvidence(string word, LayoutDescriptor layout) =>
+        layout.Language is { } language && word.All(char.IsLetter) && detector.IsDictionaryWord(word, language)
+            ? language : null;
 
     private static bool TryResolve(string word, LayoutDescriptor current, LayoutDescriptor alternative, out string alt)
     {

@@ -74,7 +74,7 @@ public sealed record DetectionThresholds
         if (request.Thresholds is { } thresholds &&
             thresholds.Source == request.Current.Language && thresholds.Target == request.Alternative.Language &&
             !request.IsTerminal && request.Region is TextRegion.Unknown or TextRegion.Prose &&
-            !CodeTokenPolicy.IsProtected(request.Current.Text))
+            !CodeTokenPolicy.IsProtected(request.Current.Text, request.TechnicalVocabulary))
             return thresholds;
 
         return LegacyFor(request.Current.Language);

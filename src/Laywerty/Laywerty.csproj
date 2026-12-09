@@ -46,6 +46,7 @@
 
   <PropertyGroup>
     <BaseDictionaryDirectory>$(MSBuildProjectDirectory)\..\..\Resources\Dictionaries\base</BaseDictionaryDirectory>
+    <TechnicalDictionaryDirectory>$(MSBuildProjectDirectory)\..\..\Resources\Dictionaries</TechnicalDictionaryDirectory>
     <DictionaryPackGenerator>$(MSBuildProjectDirectory)\..\..\tools\dictionaries\New-DictionaryPack.ps1</DictionaryPackGenerator>
   </PropertyGroup>
 
@@ -55,6 +56,11 @@
                         Condition="'$(SkipBaseDictionaryPack)' != 'true'" />
     <UpToDateCheckBuilt Include="$(IntermediateOutputPath)base.lwdpack;$(TargetDir)Dictionaries\base.lwdpack"
                         Set="BaseDictionary" Condition="'$(SkipBaseDictionaryPack)' != 'true'" />
+    <TechnicalDictionaryInput Include="$(MSBuildProjectFullPath);$(DictionaryPackGenerator);$(TechnicalDictionaryDirectory)\technical-en.txt;$(TechnicalDictionaryDirectory)\technical-ru.txt;$(TechnicalDictionaryDirectory)\technical-protected.txt;$(MSBuildProjectDirectory)\..\..\license\Laywerty\LICENSE.txt" />
+    <UpToDateCheckInput Include="@(TechnicalDictionaryInput)" Set="TechnicalDictionary"
+                        Condition="'$(SkipTechnicalDictionaryPack)' != 'true'" />
+    <UpToDateCheckBuilt Include="$(IntermediateOutputPath)technical.lwdpack;$(TargetDir)Dictionaries\technical.lwdpack"
+                        Set="TechnicalDictionary" Condition="'$(SkipTechnicalDictionaryPack)' != 'true'" />
   </ItemGroup>
 
   <!-- Обычная сборка использует актуальные исходники базового словаря из репозитория. -->
@@ -75,6 +81,26 @@
       <None Include="$(IntermediateOutputPath)base.lwdpack" Link="Dictionaries\base.lwdpack"
             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
       <FileWrites Include="$(IntermediateOutputPath)base.lwdpack" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="GenerateTechnicalDictionaryPack"
+          Condition="'$(SkipTechnicalDictionaryPack)' != 'true' And '$(DesignTimeBuild)' != 'true'"
+          Inputs="@(TechnicalDictionaryInput)"
+          Outputs="$(IntermediateOutputPath)technical.lwdpack">
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Exec Command="pwsh -NoProfile -NonInteractive -File &quot;$(DictionaryPackGenerator)&quot; -Kind Technical -OutputPath &quot;$(IntermediateOutputPath)technical.lwdpack&quot;"
+          WorkingDirectory="$(MSBuildProjectDirectory)" StandardOutputImportance="Low" />
+  </Target>
+
+  <Target Name="IncludeTechnicalDictionaryPack"
+          BeforeTargets="AssignTargetPaths"
+          DependsOnTargets="GenerateTechnicalDictionaryPack"
+          Condition="'$(SkipTechnicalDictionaryPack)' != 'true' And '$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <None Include="$(IntermediateOutputPath)technical.lwdpack" Link="Dictionaries\technical.lwdpack"
+            CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <FileWrites Include="$(IntermediateOutputPath)technical.lwdpack" />
     </ItemGroup>
   </Target>
 

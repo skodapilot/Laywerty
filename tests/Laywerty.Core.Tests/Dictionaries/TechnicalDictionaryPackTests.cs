@@ -6,19 +6,19 @@ using Laywerty.Core.Dictionaries;
 
 namespace Laywerty.Core.Tests.Dictionaries;
 
-public class DictionaryPackTests
+public class TechnicalDictionaryPackTests
 {
     [Fact]
-    public void LoadsBaseWordsAndPrefixes()
+    public void LoadsExactLanguageEvidenceAndProtection()
     {
         using var stream = CreatePack();
-        var dictionary = DictionaryPack.LoadBase(stream);
+        var vocabulary = DictionaryPack.LoadTechnical(stream);
 
-        Assert.True(dictionary.Contains(Language.Russian, "привет"));
-        Assert.True(dictionary.Contains(Language.English, "hello"));
-        Assert.True(dictionary.HasPrefix(Language.English, "hell"));
-        Assert.False(dictionary.Contains(Language.English, "hell"));
-        Assert.False(dictionary.Contains(Language.Russian, "hello"));
+        Assert.True(vocabulary.Contains(Language.Russian, "Архитектура"));
+        Assert.True(vocabulary.Contains(Language.English, "nullability"));
+        Assert.True(vocabulary.IsProtected("ASYNC"));
+        Assert.False(vocabulary.Contains(Language.English, "async"));
+        Assert.False(vocabulary.Contains(Language.English, "nullabil"));
     }
 
     [Theory]
@@ -34,31 +34,32 @@ public class DictionaryPackTests
     {
         using var stream = CreatePack(defect);
 
-        Assert.Throws<InvalidDataException>(() => DictionaryPack.LoadBase(stream));
+        Assert.Throws<InvalidDataException>(() => DictionaryPack.LoadTechnical(stream));
     }
 
     private static MemoryStream CreatePack(string? defect = null)
     {
         var files = new Dictionary<string, byte[]>
         {
-            ["en_US.txt"] = Encoding.UTF8.GetBytes("hello\nworld\n"),
-            ["ru_RU.txt"] = Encoding.UTF8.GetBytes("привет\nмир\n"),
+            ["technical-en.txt"] = Encoding.UTF8.GetBytes("nullability\nasync\n"),
+            ["technical-ru.txt"] = Encoding.UTF8.GetBytes("архитектура\n"),
+            ["technical-protected.txt"] = Encoding.UTF8.GetBytes("async\n"),
             ["LICENSE.txt"] = Encoding.UTF8.GetBytes("MIT\n"),
             ["sources.json"] = Encoding.UTF8.GetBytes("{}\n")
         };
         if (defect == "invalidUtf8")
-            files["ru_RU.txt"] = [0xFF];
+            files["technical-ru.txt"] = [0xFF];
         var manifest = new
         {
             formatVersion = defect == "version" ? 2 : 1,
             indexVersion = defect == "index" ? 1 : 0,
-            id = "language.base",
+            id = "technical.general",
             version = "1.0.0",
             files = files.Select(pair => new
             {
                 name = pair.Key,
-                size = pair.Value.Length + (defect == "size" && pair.Key == "en_US.txt" ? 1 : 0),
-                sha256 = defect == "hash" && pair.Key == "en_US.txt" ? new string('0', 64) :
+                size = pair.Value.Length + (defect == "size" && pair.Key == "technical-en.txt" ? 1 : 0),
+                sha256 = defect == "hash" && pair.Key == "technical-en.txt" ? new string('0', 64) :
                     Convert.ToHexString(SHA256.HashData(pair.Value))
             })
         };
@@ -67,10 +68,10 @@ public class DictionaryPackTests
         {
             Write("manifest.json", JsonSerializer.SerializeToUtf8Bytes(manifest));
             foreach (var pair in files)
-                if (defect != "missing" || pair.Key != "en_US.txt")
+                if (defect != "missing" || pair.Key != "technical-en.txt")
                     Write(pair.Key, pair.Value);
             if (defect == "duplicate")
-                Write("en_US.txt", files["en_US.txt"]);
+                Write("technical-en.txt", files["technical-en.txt"]);
             if (defect == "extra")
                 Write("unknown.txt", []);
 

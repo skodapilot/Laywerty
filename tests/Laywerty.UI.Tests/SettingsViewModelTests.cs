@@ -25,6 +25,10 @@ public class SettingsViewModelTests
         Assert.True(await model.SetToggleAsync(SettingToggle.AutoSwitch, false));
         Assert.True(await model.SetToggleAsync(SettingToggle.InstantCorrection, false));
         Assert.True(await model.SetToggleAsync(SettingToggle.TypoCorrection, true));
+        Assert.True(await model.SetToggleAsync(SettingToggle.TechnicalVocabulary, true));
+        Assert.True(await model.SetToggleAsync(SettingToggle.NumericCorrection, false));
+        Assert.True(await model.SetToggleAsync(SettingToggle.ShortWordCorrection, false));
+        Assert.True(await model.SetToggleAsync(SettingToggle.StructuredCorrection, false));
         Assert.True(await model.SetToggleAsync(SettingToggle.Learning, false));
         Assert.True(await model.SetToggleAsync(SettingToggle.SingleShift, false));
         Assert.True(await model.SetToggleAsync(SettingToggle.DoubleShift, false));
@@ -40,6 +44,14 @@ public class SettingsViewModelTests
         Assert.False(saved.IsInstantCorrectionEnabled);
         Assert.True(saved.IsTypoCorrectionEnabled);
         Assert.True(model.Settings!.IsTypoCorrectionEnabled);
+        Assert.True(saved.UseTechnicalVocabulary);
+        Assert.True(model.Settings.UseTechnicalVocabulary);
+        Assert.False(saved.IsNumericCorrectionEnabled);
+        Assert.False(saved.IsShortWordCorrectionEnabled);
+        Assert.False(saved.IsStructuredCorrectionEnabled);
+        Assert.False(model.Settings.IsNumericCorrectionEnabled);
+        Assert.False(model.Settings.IsShortWordCorrectionEnabled);
+        Assert.False(model.Settings.IsStructuredCorrectionEnabled);
         Assert.False(saved.IsLearningEnabled);
         Assert.False(model.Settings.IsLearningEnabled);
         Assert.False(saved.IsSingleShiftEnabled);

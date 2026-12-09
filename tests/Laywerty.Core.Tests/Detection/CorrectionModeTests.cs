@@ -109,9 +109,33 @@ public class CorrectionModeTests
     [InlineData("getUserId.")]
     public void ConservativeProtectsStructuredTokens(string token)
     {
-        Assert.True(CodeTokenPolicy.IsProtected(token));
+        Assert.True(CodeTokenPolicy.IsProtected(token, null));
         var detector = DetectionFixtures.WithWords(russian: "привет");
         var request = Request(token) with { Mode = CorrectionMode.Conservative };
+        DetectionFixtures.Expect(detector, request, false, token);
+        Assert.Equal(new LayoutCandidate("привет", Language.Russian), detector.SwapTarget(request));
+    }
+
+    [Theory]
+    [InlineData("async")]
+    [InlineData("await.")]
+    [InlineData("foreach")]
+    [InlineData("git")]
+    [InlineData("linq")]
+    [InlineData("msbuild")]
+    [InlineData("nuget")]
+    [InlineData("stackalloc")]
+    [InlineData("typeof:")]
+    [InlineData("nameof")]
+    [InlineData("Nameof.")]
+    [InlineData("(nameof)")]
+    [InlineData("dotnet,")]
+    public void SupplementProtectsCuratedTokensAgainstOpposingContext(string token)
+    {
+        var vocabulary = TechnicalVocabularyTests.LoadSupplement();
+        Assert.True(CodeTokenPolicy.IsProtected(token, vocabulary));
+        var detector = DetectionFixtures.WithWords(russian: "привет");
+        var request = Request(token) with { TechnicalVocabulary = vocabulary, Mode = CorrectionMode.Conservative };
         DetectionFixtures.Expect(detector, request, false, token);
         Assert.Equal(new LayoutCandidate("привет", Language.Russian), detector.SwapTarget(request));
     }
@@ -119,12 +143,14 @@ public class CorrectionModeTests
     [Fact]
     public void NonmatchingPlainTokenAndPeeledProjectionRemainEligible()
     {
-        Assert.False(CodeTokenPolicy.IsProtected("nameofx"));
-        Assert.False(CodeTokenPolicy.IsProtected("Ghbdtn."));
+        var vocabulary = TechnicalVocabularyTests.LoadSupplement();
+        Assert.False(CodeTokenPolicy.IsProtected("nameofx", vocabulary));
+        Assert.False(CodeTokenPolicy.IsProtected("Ghbdtn.", vocabulary));
         var detector = DetectionFixtures.WithWords(russian: "привет");
         DetectionFixtures.Expect(detector, Request("nameofx") with
         {
-            Mode = CorrectionMode.Conservative
+            Mode = CorrectionMode.Conservative,
+            TechnicalVocabulary = vocabulary
         }, true, "привет");
         var request = new DetectionRequest(new("Ghbdtn.", Language.English),
             new("Приветюю", Language.Russian) { TextWithoutTrailingKeys = "Привет" }, null)

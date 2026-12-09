@@ -34,8 +34,8 @@ public sealed record SpellingEvidence(SpellingReading Current, SpellingReading A
             !request.Current.Text.AsSpan(current.Length).SequenceEqual(request.Alternative.Text.AsSpan(alternative.Length)))
             return false;
 
-        return !CodeTokenPolicy.IsProtected(request.Current.Text) &&
-            !CodeTokenPolicy.IsProtected(request.Alternative.Text);
+        return !CodeTokenPolicy.IsProtected(request.Current.Text, request.TechnicalVocabulary) &&
+            !CodeTokenPolicy.IsProtected(request.Alternative.Text, request.TechnicalVocabulary);
     }
 
     private static bool TryGetWord(LayoutCandidate reading, out string word)

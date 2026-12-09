@@ -19,6 +19,8 @@
     <Compile Include="..\BuildBoundaryAssertions.cs" Link="BuildBoundaryAssertions.cs" />
     <None Update="Fixtures\golden_decisions.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\language-policy-cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\Resources\Dictionaries\technical-en.txt;..\..\Resources\Dictionaries\technical-ru.txt;..\..\Resources\Dictionaries\technical-protected.txt"
+          Link="Fixtures\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\Resources\Spelling\*"
           Link="Spelling\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

@@ -39,6 +39,10 @@ public sealed class SystemInputCoordinator
     private int revision;
     private int bufferRevision;
     private Language? previousLanguage;
+    private Language? previousWordEvidence;
+    private string? pendingShortWord;
+    private bool pendingShortSentenceStart;
+    private bool wordContinuous;
     private bool learningWordStartKnown;
     private bool hasFeedbackContext;
     private PendingLearningCorrection? pendingLearning;
@@ -125,12 +129,20 @@ public sealed class SystemInputCoordinator
             return;
 
         var inputs = snapshot;
+        if (!inputs.Settings.IsShortWordCorrectionEnabled || !inputs.Settings.IsAutoSwitchEnabled)
+            pendingShortWord = null;
         ObserveLearningConsent();
         if (!inputs.Settings.IsLearningEnabled || e.IsInjected || e.IsPointerAction)
             ResetLearningFeedback();
         if (e.IsPointerAction)
         {
+            ResetShortContext();
             learningWordStartKnown = false;
+            expectedCorrectionLayoutId = null;
+            buffer.Clear();
+            sentenceStart.Reset();
+            checkInputStart = true;
+            revision++;
             return;
         }
 
@@ -153,12 +165,15 @@ public sealed class SystemInputCoordinator
         if (e.VirtualKey is 0xA0 or 0xA1)
             return;
 
-        switch (classifier.Classify(e))
+        switch (classifier.Classify(e, inputs.Settings.IsStructuredCorrectionEnabled &&
+            inputs.Settings.IsAutoSwitchEnabled))
         {
             // Внедренные события и отпускание клавиш, а также чистые ctrl/alt комбинации — шум,
             // прерывающий любой поток ввода: продвигаем ревизию, но оставляем буфер.
             case SystemInputAction.Pass:
             case SystemInputAction.Chord:
+                if (e.IsDown)
+                    ResetShortContext();
                 if (e.IsInjected)
                     learningWordStartKnown = false;
                 sentenceStart.Reset();
@@ -173,6 +188,7 @@ public sealed class SystemInputCoordinator
             case SystemInputAction.Reject:
             case SystemInputAction.Reset:
             case SystemInputAction.LayoutModifier:
+                ResetShortContext();
                 if (pendingLearning is not { } pending || pending.Removed != pending.DeleteLength ||
                     pending.Retyped != 0 || !e.Win || (e.VirtualKey is not (0x5B or 0x5C) && !e.Space))
                     ResetLearningFeedback();
@@ -188,6 +204,7 @@ public sealed class SystemInputCoordinator
                 return;
 
             case SystemInputAction.Backspace:
+                ResetShortContext();
                 if (!AcquireContext(inputs.Settings))
                     return;
                 bool removedCorrection = ObserveCorrectionDeletion();
@@ -219,7 +236,10 @@ public sealed class SystemInputCoordinator
                     checkInputStart = false;
                 }
                 else
+                {
+                    ResetShortContext();
                     ResetLearningFeedback();
+                }
                 learningWordStartKnown = true;
                 return;
 
@@ -237,9 +257,14 @@ public sealed class SystemInputCoordinator
                     else
                         checkInputStart = false;
                 }
+                if (buffer.AfterSpace || (!buffer.Rejected && buffer.Word.Length == 0))
+                    wordContinuous = true;
                 buffer.Append(ch);
                 if (buffer.Rejected)
+                {
+                    ResetShortContext();
                     sentenceStart.Reset();
+                }
                 bufferRevision = revision;
                 if (!retyping && inputs.Settings.IsInstantCorrectionEnabled && inputs.Settings.IsAutoSwitchEnabled)
                     TryDecide(inputs, boundary: false, capitalizeSentenceStart: sentenceStart.ShouldCapitalizeNextWord);
@@ -274,6 +299,7 @@ public sealed class SystemInputCoordinator
     {
         if (platform.GetForegroundContext() is not { } current)
         {
+            ResetShortContext();
             ResetLearningFeedback();
             learningWordStartKnown = false;
             expectedCorrectionLayoutId = null;
@@ -297,7 +323,7 @@ public sealed class SystemInputCoordinator
         // После собственной смены раскладки слово остаётся доступно для продолжения и обратной связи.
         bool keepWord = expectedCorrectionLayoutId is { } expectedLayout &&
             tracked is { } prior && IsSameFocus(prior, current) &&
-            revision == bufferRevision && (buffer.Automatic || hasFeedbackContext) && !IsDeclined(current, settings) &&
+            revision == bufferRevision && !IsDeclined(current, settings) &&
             layouts.ResolveLayout(current.LayoutHandle)?.Id == expectedLayout;
         if (!keepWord && !IsPendingLearningContext(current, settings))
             ResetLearningFeedback();
@@ -314,6 +340,7 @@ public sealed class SystemInputCoordinator
 
         learningWordStartKnown = false;
         previousLanguage = null;
+        ResetShortContext();
         buffer.Clear();
         sentenceStart.Reset();
         checkInputStart = true;
@@ -366,19 +393,20 @@ public sealed class SystemInputCoordinator
                     break;
 
                 case ShiftGestureAction.ConvertText:
+                    ResetShortContext();
                     if (!AcquireContext(inputs.Settings))
                         return;
                     var correction = inputs.Decision.EvaluateManual(
                         buffer.Word, currentLayout!, alternativeLayout!, previousLanguage);
                     if (correction is not { } manual)
                         return;
-                    bool learnManual = inputs.Settings.IsLearningEnabled && LearningSink is not null &&
+                    bool learnManual = !manual.IsStructured && inputs.Settings.IsLearningEnabled && LearningSink is not null &&
                         tracked is { } manualContext && platform.CanLearn(manualContext);
                     if (tracked is not { } manualTarget || platform.GetForegroundContext() is not { } verifiedManual ||
                         !IsSameIdentity(manualTarget, verifiedManual) || IsDeclined(verifiedManual, inputs.Settings))
                         return;
                     var plan = SystemInputPlan.For(buffer.Word.Length, buffer.AfterSpace, manual);
-                    if (platform.TryApplyInput(plan, manual.TargetLayoutId))
+                    if (platform.TryApplyInput(plan, manual.SwitchLayout ? manual.TargetLayoutId : null))
                     {
                         if (learnManual && currentLayout!.Language is { } source &&
                             alternativeLayout!.Language is { } target)
@@ -396,7 +424,8 @@ public sealed class SystemInputCoordinator
                             bufferRevision = revision;
                         }
                         inputs.Settings.Statistics.RecordOptionSwitch();
-                        previousLanguage = alternativeLayout!.Language;
+                        if (manual.SwitchLayout)
+                            previousLanguage = alternativeLayout!.Language;
                         currentLayout = null;
                         alternativeLayout = null;
                         StatisticsChanged?.Invoke(this, EventArgs.Empty);
@@ -421,6 +450,7 @@ public sealed class SystemInputCoordinator
     /// <summary>Удаляет пару разрешённых раскладок и очищает буфер слов.</summary>
     private void Invalidate()
     {
+        ResetShortContext();
         if (pendingLearning is not { } pending || pending.Removed != pending.DeleteLength || pending.Retyped != 0)
             ResetLearningFeedback();
         learningWordStartKnown = false;
@@ -442,6 +472,7 @@ public sealed class SystemInputCoordinator
         var context = platform.GetForegroundContext();
         if (context is not { } current)
         {
+            ResetShortContext();
             ResetLearningFeedback();
             learningWordStartKnown = false;
             expectedCorrectionLayoutId = null;
@@ -456,6 +487,7 @@ public sealed class SystemInputCoordinator
 
         if (IsDeclined(current, settings) || !EnsurePairResolved(current, settings))
         {
+            ResetShortContext();
             ResetLearningFeedback();
             learningWordStartKnown = false;
             expectedCorrectionLayoutId = null;
@@ -479,6 +511,7 @@ public sealed class SystemInputCoordinator
         if (context is not { } current || tracked is not { } prior ||
             !IsSameIdentity(prior, current) || revision != bufferRevision)
         {
+            ResetShortContext();
             ResetLearningFeedback();
             learningWordStartKnown = false;
             buffer.Reject();
@@ -488,6 +521,7 @@ public sealed class SystemInputCoordinator
 
         if (!EnsurePairResolved(current, inputs.Settings))
         {
+            ResetShortContext();
             ResetLearningFeedback();
             learningWordStartKnown = false;
             buffer.Reject();
@@ -501,8 +535,16 @@ public sealed class SystemInputCoordinator
         if (boundary && checkInputStart && !capitalizeSentenceStart && inputs.Settings.IsSmartCaseEnabled)
             capitalizeSentenceStart = platform.IsAtInputStart(current, buffer.Word.Length + 1, allowBeforeLastCharacter: true);
 
-        CorrectedWord? correction = boundary
-            ? inputs.Decision.EvaluateBoundary(buffer.Word, currentDescriptor, alternativeDescriptor, previousLanguage, capitalizeSentenceStart)
+        string word = buffer.Word;
+        bool neutral = (boundary || pendingShortWord is not null) &&
+            inputs.Decision.IsNeutralToken(word, currentDescriptor, alternativeDescriptor);
+        CorrectedWord? correction = pendingShortWord is { } pending && wordContinuous && !neutral
+            ? inputs.Decision.EvaluateShortPair(pending, word, currentDescriptor, alternativeDescriptor,
+                boundary, pendingShortSentenceStart)
+            : null;
+        correction ??= boundary
+            ? inputs.Decision.EvaluateBoundary(word, currentDescriptor, alternativeDescriptor, previousLanguage,
+                capitalizeSentenceStart, previousWordEvidence)
             : inputs.Decision.EvaluateInstant(buffer.Word, currentDescriptor, alternativeDescriptor, previousLanguage,
                 buffer.Word.Length, capitalizeSentenceStart);
 
@@ -510,8 +552,14 @@ public sealed class SystemInputCoordinator
         {
             if (boundary)
             {
+                pendingShortWord = wordContinuous &&
+                    inputs.Decision.ShortAlternative(word, currentDescriptor, alternativeDescriptor) is not null
+                    ? word : null;
+                pendingShortSentenceStart = capitalizeSentenceStart;
+                previousWordEvidence = neutral || !wordContinuous ? null :
+                    inputs.Decision.WordEvidence(word, currentDescriptor);
                 if (inputs.Settings.IsLearningEnabled && LearningSink is not null &&
-                    !buffer.Automatic && pendingLearning is null &&
+                    !neutral && pendingShortWord is null && !buffer.Automatic && pendingLearning is null &&
                     (learningWordStartKnown || platform.IsAtInputStart(current, buffer.Word.Length + 1,
                         allowBeforeLastCharacter: true)) &&
                     LayoutProjection.TryConvertText(currentDescriptor.Id!, alternativeDescriptor.Id!,
@@ -522,24 +570,31 @@ public sealed class SystemInputCoordinator
                         new(buffer.Word, currentDescriptor.Language!.Value),
                         new(alternativeWord, alternativeDescriptor.Language!.Value)));
                 }
-                previousLanguage = currentDescriptor.Language;
+                if (!neutral)
+                    previousLanguage = currentDescriptor.Language;
             }
             return;
         }
 
+        if (corrected.IsStructured && !wordContinuous)
+            return;
+
         if (!boundary && checkInputStart && !capitalizeSentenceStart && corrected.SwitchLayout &&
+            !corrected.IsStructured && corrected.PrefixLength == 0 &&
             inputs.Settings.IsSmartCaseEnabled && platform.IsAtInputStart(current, buffer.Word.Length))
             corrected = corrected with
             {
                 Replacement = inputs.Decision.CapitalizeSentence(corrected.Replacement, capitalizeSentenceStart: true)
             };
 
-        bool learnCorrection = inputs.Settings.IsLearningEnabled && LearningSink is not null &&
+        bool learnCorrection = !corrected.IsStructured && corrected.PrefixLength == 0 &&
+            inputs.Settings.IsLearningEnabled && LearningSink is not null &&
             !string.Equals(buffer.Word, corrected.Replacement, StringComparison.OrdinalIgnoreCase) &&
             platform.CanLearn(current);
         if (platform.GetForegroundContext() is not { } verified ||
             !IsSameIdentity(current, verified) || IsDeclined(verified, inputs.Settings))
         {
+            ResetShortContext();
             ResetLearningFeedback();
             learningWordStartKnown = false;
             buffer.Reject();
@@ -547,9 +602,10 @@ public sealed class SystemInputCoordinator
             return;
         }
 
-        var plan = SystemInputPlan.For(buffer.Word.Length, buffer.AfterSpace, corrected);
+        var plan = SystemInputPlan.For(buffer.Word.Length + corrected.PrefixLength, buffer.AfterSpace, corrected);
         if (!platform.TryApplyInput(plan, plan.SwitchLayout ? corrected.TargetLayoutId : null))
         {
+            ResetShortContext();
             ResetLearningFeedback();
             learningWordStartKnown = false;
             buffer.Reject();
@@ -571,19 +627,25 @@ public sealed class SystemInputCoordinator
         }
         else
             ResetLearningFeedback();
-        buffer.Replace(corrected.Replacement, automatic: !boundary);
-        expectedCorrectionLayoutId = corrected.SwitchLayout && (!boundary || pendingLearning is not null)
+        pendingShortWord = null;
+        buffer.Replace(corrected.LastWord ?? corrected.Replacement, automatic: !boundary);
+        expectedCorrectionLayoutId = corrected.SwitchLayout &&
+            (!boundary || pendingLearning is not null || corrected.IsStructured || corrected.PrefixLength > 0)
             ? corrected.TargetLayoutId : null;
         if (corrected.SwitchLayout)
         {
             inputs.Settings.Statistics.RecordAutoSwitch();
-            previousLanguage = alternativeDescriptor.Language;
+            if (!corrected.IsStructured)
+                previousLanguage = alternativeDescriptor.Language;
         }
         else
         {
             inputs.Settings.Statistics.RecordTypoFix();
-            previousLanguage = currentDescriptor.Language;
+            if (!corrected.IsStructured)
+                previousLanguage = currentDescriptor.Language;
         }
+        previousWordEvidence = corrected.IsStructured ? null :
+            inputs.Decision.WordEvidence(buffer.Word, corrected.SwitchLayout ? alternativeDescriptor : currentDescriptor);
         StatisticsChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -722,6 +784,7 @@ public sealed class SystemInputCoordinator
 
     private void Reset()
     {
+        ResetShortContext();
         ResetLearningFeedback();
         learningWordStartKnown = false;
         buffer.Clear();
@@ -734,5 +797,13 @@ public sealed class SystemInputCoordinator
         bufferRevision = 0;
         previousLanguage = null;
         gestures.Reset();
+    }
+
+    private void ResetShortContext()
+    {
+        pendingShortWord = null;
+        previousWordEvidence = null;
+        pendingShortSentenceStart = false;
+        wordContinuous = false;
     }
 }

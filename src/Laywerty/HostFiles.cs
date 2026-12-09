@@ -82,7 +82,10 @@ internal sealed class HostFiles(HostOptions options, Func<FileTransfer, string, 
             Path.Combine(options.DataDirectory, HostData.SettingsName),
             Path.Combine(options.DataDirectory, HostData.LearnedWordsName),
             Path.Combine(options.DataDirectory, HostData.FrequencyName),
-            Path.Combine(options.DictionaryDirectory, Laywerty.Core.Dictionaries.DictionaryPack.BaseFileName)
+            Path.Combine(options.DictionaryDirectory, Laywerty.Core.Dictionaries.DictionaryPack.BaseFileName),
+            Path.Combine(options.DictionaryDirectory, Laywerty.Core.Dictionaries.DictionaryPack.TechnicalFileName),
+            Path.Combine(options.DataDirectory, "Dictionaries", Laywerty.Core.Dictionaries.DictionaryPack.TechnicalFileName),
+            Path.Combine(AppContext.BaseDirectory, "Dictionaries", Laywerty.Core.Dictionaries.DictionaryPack.TechnicalFileName)
         ];
         if (reserved.Select(HostPath.InspectFile).Any(file => HostPath.SameIdentity(file.Identity, destination.Identity)))
             throw new IOException("A live data file cannot be a transfer destination.");

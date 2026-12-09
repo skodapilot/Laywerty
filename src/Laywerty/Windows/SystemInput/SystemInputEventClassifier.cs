@@ -33,7 +33,7 @@ public sealed class SystemInputEventClassifier
     private const int VirtualKeyLeftAlt = 0xA4;
     private const int VirtualKeyRightAlt = 0xA5;
 
-    public SystemInputAction Classify(SystemInputEvent e)
+    public SystemInputAction Classify(SystemInputEvent e, bool allowStructuredSymbols = false)
     {
         if (e.IsInjected)
             return SystemInputAction.Pass;
@@ -55,7 +55,8 @@ public sealed class SystemInputEventClassifier
         if (e.VirtualKey == VirtualKeyCapsLock)
             return SystemInputAction.CaseModifier;
 
-        if (e.Shift && (e.Text is not { } character || (!char.IsLetter(character) && character is not ('.' or '!' or '?'))))
+        if (e.Shift && (e.Text is not { } character || (!char.IsLetter(character) && character is not ('.' or '!' or '?') &&
+            !(allowStructuredSymbols && character is ('"' or '@' or '+' or '_' or '(' or ')' or '{' or '}')))))
             return SystemInputAction.LayoutModifier;
 
         if (e.Backspace)

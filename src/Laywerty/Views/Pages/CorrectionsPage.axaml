@@ -21,6 +21,49 @@
                     <ToggleSwitch Name="InstantCorrection" Grid.Column="1" Classes="settingControl" Tag="InstantCorrection" />
                 </views:SettingRow>
             </Border>
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Classes="settingTitle" Tag="NumericCorrection" Text="Numbers and versions" />
+                        <TextBlock Classes="secondary settingDescription" Tag="NumericCorrectionDescription"
+                                   Text="Correct separators: 1ю5ю3 → 1.5.3." />
+                    </StackPanel>
+                    <ToggleSwitch Name="NumericCorrection" Grid.Column="1" Classes="settingControl" Tag="NumericCorrection" />
+                </views:SettingRow>
+            </Border>
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Classes="settingTitle" Tag="ShortWordCorrection" Text="Short words" />
+                        <TextBlock Classes="secondary settingDescription" Tag="ShortWordCorrectionDescription"
+                                   Text="Use neighboring words: ns ult → ты где." />
+                    </StackPanel>
+                    <ToggleSwitch Name="ShortWordCorrection" Grid.Column="1" Classes="settingControl" Tag="ShortWordCorrection" />
+                </views:SettingRow>
+            </Border>
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Classes="settingTitle" Tag="StructuredCorrection" Text="Addresses and file names" />
+                        <TextBlock Classes="secondary settingDescription" Tag="StructuredCorrectionDescription"
+                                   Text="Correct the layout: еюьу → t.me." />
+                    </StackPanel>
+                    <ToggleSwitch Name="StructuredCorrection" Grid.Column="1" Classes="settingControl" Tag="StructuredCorrection" />
+                </views:SettingRow>
+            </Border>
+            <Border Classes="group settingCard">
+                <views:SettingRow>
+                    <StackPanel Classes="settingText">
+                        <TextBlock Classes="settingTitle" Tag="TechnicalVocabulary" Text="Technical vocabulary" />
+                        <TextBlock Classes="secondary settingDescription" Tag="TechnicalVocabularyDescription"
+                                   Text="Use technical terms when correcting the layout after a space." />
+                        <TextBlock Name="TechnicalVocabularyAvailability" Classes="secondary settingDescription statusWarning"
+                                   Tag="TechnicalVocabularyUnavailable" IsVisible="False"
+                                    Text="Technical dictionary unavailable." />
+                    </StackPanel>
+                    <ToggleSwitch Name="TechnicalVocabulary" Grid.Column="1" Classes="settingControl" Tag="TechnicalVocabulary" />
+                </views:SettingRow>
+            </Border>
             <TextBlock Classes="sectionTitle" Margin="{StaticResource SectionHeadingMargin}" Tag="SpellingCorrections"
                        AutomationProperties.HeadingLevel="2" Text="Spelling" />
             <Border Classes="group settingCard">

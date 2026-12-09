@@ -155,6 +155,7 @@ public class BackupTests
         Assert.Equal(sourceWords.GetSnapshot().Entries.ToArray(), destinationWords.GetSnapshot().Entries.ToArray());
         Assert.Empty(destinationWords.ActiveKeys(Language.English));
         Assert.True(exceptions.BlocksInstantCorrection("C:\\Apps\\Editor.exe"));
+        Assert.True(destination.UseTechnicalVocabulary);
         Assert.True(destination.UseSpellingEvidence);
         Assert.Equal(CorrectionMode.Conservative, exceptions.ModeFor("C:\\Apps\\Editor.exe"));
         Assert.Equal(new ApplicationProfile(false, false, false) { Mode = CorrectionMode.Contextual },
@@ -190,13 +191,36 @@ public class BackupTests
         Assert.False(backup["preferences"]!.AsObject().ContainsKey("useSpellingEvidence"));
         Assert.False(backup["appProfiles"]!["editor"]!.AsObject().ContainsKey("mode"));
 
-        var destination = new SwitcherSettings { UseSpellingEvidence = true };
-        var service = new SettingsBackupService(destination, new LearnedWordsStore(destination, Dictionary));
-        backup["preferences"]!["useTechnicalVocabulary"] = true;
-        service.Import(backup.ToJsonString());
-        Assert.False(JsonNode.Parse(service.Export(Start))!["preferences"]!.AsObject().ContainsKey("useTechnicalVocabulary"));
+        var destination = new SwitcherSettings { UseTechnicalVocabulary = true, UseSpellingEvidence = true };
+        new SettingsBackupService(destination, new LearnedWordsStore(destination, Dictionary)).Import(backup.ToJsonString());
+        Assert.False(destination.UseTechnicalVocabulary);
         Assert.False(destination.UseSpellingEvidence);
         Assert.Equal(new ApplicationProfile(), destination.AppProfiles["editor"]);
+    }
+
+    [Fact]
+    public void BuiltInCorrectionBackupRestoresExplicitFalseAndPreservesLocalChoiceForMissingFields()
+    {
+        var source = new SwitcherSettings
+        {
+            IsNumericCorrectionEnabled = false,
+            IsShortWordCorrectionEnabled = false,
+            IsStructuredCorrectionEnabled = false
+        };
+        var backup = JsonNode.Parse(new SettingsBackupService(source, new LearnedWordsStore(source, Dictionary)).Export(Start))!;
+        var destination = new SwitcherSettings();
+        var service = new SettingsBackupService(destination, new LearnedWordsStore(destination, Dictionary));
+        service.Import(backup.ToJsonString());
+        Assert.False(destination.IsNumericCorrectionEnabled);
+        Assert.False(destination.IsShortWordCorrectionEnabled);
+        Assert.False(destination.IsStructuredCorrectionEnabled);
+        foreach (string name in new[] { "numericCorrectionEnabled", "shortWordCorrectionEnabled", "structuredCorrectionEnabled" })
+            Assert.True(backup["preferences"]!.AsObject().Remove(name));
+        destination.IsShortWordCorrectionEnabled = true;
+        service.Import(backup.ToJsonString());
+        Assert.False(destination.IsNumericCorrectionEnabled);
+        Assert.True(destination.IsShortWordCorrectionEnabled);
+        Assert.False(destination.IsStructuredCorrectionEnabled);
     }
 
     [Fact]
@@ -387,6 +411,7 @@ public class BackupTests
         Assert.Equal("Glass", settings.LayoutSoundName);
         Assert.True(settings.IsYoficatorEnabled);
         Assert.False(settings.IsIslandInTerminalsEnabled); // Отсутствует в более старых резервных копиях оригинального проекта.
+        Assert.True(settings.UseTechnicalVocabulary); // В оригинальном проекте нет настройки, заменяющей явное локальное согласие.
         Assert.True(settings.UseSpellingEvidence);
         Assert.True(settings.IsLearningEnabled);
         Assert.False(settings.IsGameModeEnabled);
@@ -767,6 +792,7 @@ public class BackupTests
         IsVerboseLogEnabled = true,
         IsIslandInTerminalsEnabled = false,
         IsLearningEnabled = false,
+        UseTechnicalVocabulary = true,
         UseSpellingEvidence = true,
         IsGameModeEnabled = false,
         ThemePreference = ThemePreference.Dark,

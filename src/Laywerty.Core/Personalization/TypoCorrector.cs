@@ -16,7 +16,7 @@ public sealed class TypoCorrector(ITypoLexicon lexicon, IWordDictionary dictiona
     public string? Correct(string word, Language language, ExceptionsService exceptions, bool yoficatorEnabled)
     {
         if (!lexicon.IsAvailable(language) || word.Length > MaxWordLength + MaxTrailingPunctuation ||
-            CodeTokenPolicy.IsProtected(word))
+            CodeTokenPolicy.IsProtected(word, null))
             return null;
 
         string core = word.TrimEnd('.', ',', '!', '?', ':', ';');

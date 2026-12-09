@@ -58,10 +58,19 @@
   <data name="TextCorrections" xml:space="preserve"><value>Регистр и буква ё</value></data>
   <data name="InstantCorrectionDescription" xml:space="preserve"><value>Исправлять раскладку до пробела, например ghbdtn → привет.</value></data>
   <data name="InstantCorrectionRequiresAutoSwitch" xml:space="preserve"><value>Включите автопереключение для мгновенной коррекции.</value></data>
+  <data name="NumericCorrection" xml:space="preserve"><value>Числа и версии</value></data>
+  <data name="NumericCorrectionDescription" xml:space="preserve"><value>Исправлять разделители: 1ю5ю3 → 1.5.3.</value></data>
+  <data name="ShortWordCorrection" xml:space="preserve"><value>Короткие слова</value></data>
+  <data name="ShortWordCorrectionDescription" xml:space="preserve"><value>Учитывать соседние слова: ns ult → ты где.</value></data>
+  <data name="StructuredCorrection" xml:space="preserve"><value>Адреса и имена файлов</value></data>
+  <data name="StructuredCorrectionDescription" xml:space="preserve"><value>Исправлять раскладку: еюьу → t.me.</value></data>
   <data name="TypoCorrection" xml:space="preserve"><value>Исправление опечаток</value></data>
   <data name="TypoCorrectionDescription" xml:space="preserve"><value>Исправлять очевидные опечатки после пробела, например првиет → привет.</value></data>
   <data name="TypoCorrectionUnavailableEnglish" xml:space="preserve"><value>Английский словарь опечаток недоступен. Опечатки на английском не исправляются.</value></data>
   <data name="TypoCorrectionUnavailableRussian" xml:space="preserve"><value>Русский словарь опечаток недоступен. Опечатки на русском не исправляются.</value></data>
+  <data name="TechnicalVocabulary" xml:space="preserve"><value>Технический словарь</value></data>
+  <data name="TechnicalVocabularyDescription" xml:space="preserve"><value>Учитывать технические термины при исправлении раскладки после пробела.</value></data>
+  <data name="TechnicalVocabularyUnavailable" xml:space="preserve"><value>Технический словарь недоступен.</value></data>
   <data name="SmartCase" xml:space="preserve"><value>Умный регистр</value></data>
   <data name="SmartCaseDescription" xml:space="preserve"><value>Исправлять ошибочный регистр (ПРивет → Привет) и начинать предложения с заглавной буквы.</value></data>
   <data name="Yoficator" xml:space="preserve"><value>Ёфикатор</value></data>
