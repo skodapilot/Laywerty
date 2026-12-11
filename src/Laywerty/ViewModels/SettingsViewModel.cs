@@ -298,9 +298,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         ? EditAsync(settings => new ExceptionsService(settings).RemoveWordException(word))
         : Reject("InvalidWordException");
 
-    public ValueTask<bool> SetGameDeniedAsync(string appId, bool denied) => SwitcherSettings.IsValidIdentifier(appId)
+    public ValueTask<bool> SetGameDeniedAsync(string appId, bool denied) => AppIdentity.Normalize(appId) is { } id
         ? EditAsync(settings => settings.GameModeDeniedApps = denied
-            ? settings.GameModeDeniedApps.Add(appId) : settings.GameModeDeniedApps.Remove(appId))
+            ? settings.GameModeDeniedApps.Add(id) : settings.GameModeDeniedApps.Remove(id))
         : Reject("InvalidApplication");
 
     public ValueTask<bool> RemoveLearnedExceptionAsync(string word) => !string.IsNullOrWhiteSpace(word)

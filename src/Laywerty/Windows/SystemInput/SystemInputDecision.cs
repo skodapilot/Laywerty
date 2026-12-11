@@ -70,7 +70,7 @@ public sealed class SystemInputDecision
             return null;
 
         bool excepted = IsExcepted(word);
-        if (TryStructured(word, alt, current, alternative, excepted, out var structured))
+        if (TryStructured(word, alt, current, alternative, excepted, terminal: true, out var structured))
             return structured;
         if (TryLiteral(word, current, excepted, capitalizeSentenceStart, out CorrectedWord? literal))
             return literal;
@@ -119,7 +119,7 @@ public sealed class SystemInputDecision
             return null;
         if (IsExcepted(word))
             return null;
-        if (TryStructured(word, alt, current, alternative, excepted: false, out var structured))
+        if (TryStructured(word, alt, current, alternative, excepted: false, terminal: false, out var structured))
             return structured;
         if (settings.IsLearningEnabled && learning?.InstantLearnedWords.TryGetValue(current.Language!.Value, out var learned) == true &&
             learned.Any(candidate => candidate.StartsWith(word, StringComparison.OrdinalIgnoreCase)))
@@ -158,14 +158,14 @@ public sealed class SystemInputDecision
     }
 
     private bool TryStructured(string word, string alt, LayoutDescriptor current, LayoutDescriptor alternative,
-        bool excepted, out CorrectedWord? correction)
+        bool excepted, bool terminal, out CorrectedWord? correction)
     {
         correction = null;
         if (excepted)
             return false;
         if (settings.IsNumericCorrectionEnabled)
         {
-            if (StructuredTokenCorrection.NumericReplacement(word, current, alternative) is { } number)
+            if (StructuredTokenCorrection.NumericReplacement(word, current, alternative, terminal) is { } number)
             {
                 correction = new CorrectedWord(number, current.Id, false, false) { IsStructured = true };
                 return true;
@@ -209,7 +209,7 @@ public sealed class SystemInputDecision
     }
 
     internal CorrectedWord? EvaluateShortPair(string previous, string word, LayoutDescriptor current,
-        LayoutDescriptor alternative, bool boundary, bool capitalizeSentenceStart)
+        LayoutDescriptor alternative, bool boundary, bool capitalizeSentenceStart, string gap = "")
     {
         if (ShortAlternative(previous, current, alternative) is not { } shortWord ||
             word.Length < 3 || IsExcepted(word) ||
@@ -236,13 +236,56 @@ public sealed class SystemInputDecision
             (settings.UseTechnicalVocabulary && technicalVocabulary?.IsProtected(ownCore) == true))
             return null;
 
-        return new CorrectedWord(CapitalizeSentence(shortWord, capitalizeSentenceStart) + " " + alt,
+        return new CorrectedWord(CapitalizeSentence(shortWord, capitalizeSentenceStart) + " " + gap + alt,
             alternative.Id, true, false)
         {
-            PrefixLength = previous.Length + 1,
+            PrefixLength = previous.Length + 1 + gap.Length,
             LastWord = alt
         };
     }
+
+    /// <summary>
+    /// Исправляет короткое слово перед латинским названием без смены раскладки: «b vcds» в русской фразе
+    /// означает «и vcds», а название набирается дальше в текущей раскладке.
+    /// </summary>
+    internal CorrectedWord? EvaluateShortBeforeTerm(string previous, string gap, string word, LayoutDescriptor current,
+        LayoutDescriptor alternative, bool capitalizeSentenceStart)
+    {
+        if (current.Language != Language.English || alternative.Language != Language.Russian ||
+            ShortAlternative(previous, current, alternative) is not { } shortWord || IsExcepted(word))
+            return null;
+        string core = word.TrimEnd('.', ',', '!', '?', ':', ';');
+        if (core.Length < 2 || !core.Any(char.IsAsciiLetter) ||
+            !core.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') ||
+            !IsShortContextGap(core) && detector.IsDictionaryWord(core, Language.English) ||
+            TryResolve(core, current, alternative, out string projected) &&
+                detector.IsDictionaryWord(projected, Language.Russian))
+            return null;
+        return new CorrectedWord(CapitalizeSentence(shortWord, capitalizeSentenceStart) + " " + gap + word,
+            current.Id, false, false)
+        {
+            PrefixLength = previous.Length + 1 + gap.Length,
+            LastWord = word
+        };
+    }
+
+    /// <summary>Токен, который не определяет язык фразы: число или общепринятое латинское обозначение.</summary>
+    internal static bool IsShortContextGap(string word) =>
+        word.Length is > 0 and <= 16 && word.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or ',' or '-') &&
+        (word.All(c => char.IsAsciiDigit(c) || c is '.' or ',') && char.IsAsciiDigit(word[0]) && char.IsAsciiDigit(word[^1]) ||
+            word.Length is >= 2 and <= 5 && word.Any(char.IsAsciiLetter) &&
+                word.All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c)) ||
+            CommonLatinTerms.Contains(word));
+
+    private static readonly HashSet<string> CommonLatinTerms = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "usb", "hdmi", "vga", "dvi", "wi-fi", "wifi", "bluetooth", "nfc", "gps", "lan", "sd", "microsd", "type-c",
+        "ssd", "hdd", "ram", "cpu", "gpu", "pc", "tv", "led", "lcd", "cd", "dvd", "mp3", "pdf", "jpg", "png",
+        "sms", "email", "e-mail", "ip", "dns", "vpn", "url", "api", "ssh", "ftp", "http", "https", "html", "css",
+        "sql", "json", "xml", "id", "pin", "sim", "qr", "os", "ui", "ux", "ai", "it", "ok",
+        "windows", "linux", "android", "ios", "macos", "iphone", "ipad", "google", "yandex", "telegram",
+        "whatsapp", "youtube", "github", "excel", "word", "powerpoint", "outlook", "chrome", "firefox", "steam"
+    };
 
     internal bool IsNeutralToken(string word, LayoutDescriptor current, LayoutDescriptor alternative)
     {

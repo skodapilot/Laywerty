@@ -71,7 +71,7 @@ public class LocalizationTests
             fixture.Model.Message);
         Assert.DoesNotContain("private", fixture.Model.Message);
         Assert.False(await fixture.Model.SetGameDeniedAsync("private\nid", true));
-        Assert.Equal("Введите допустимый идентификатор приложения.", fixture.Model.Message);
+        Assert.Equal("Введите имя исполняемого файла, например notepad.exe.", fixture.Model.Message);
     }
 
 }

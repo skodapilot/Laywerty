@@ -40,7 +40,10 @@ public sealed class SystemInputCoordinator
     private int bufferRevision;
     private Language? previousLanguage;
     private Language? previousWordEvidence;
+    // Язык последнего словарного слова фразы сохраняется при ручной смене раскладки в том же поле.
+    private Language? phraseLanguage;
     private string? pendingShortWord;
+    private string pendingShortGap = "";
     private bool pendingShortSentenceStart;
     private bool wordContinuous;
     private bool learningWordStartKnown;
@@ -130,13 +133,17 @@ public sealed class SystemInputCoordinator
 
         var inputs = snapshot;
         if (!inputs.Settings.IsShortWordCorrectionEnabled || !inputs.Settings.IsAutoSwitchEnabled)
+        {
             pendingShortWord = null;
+            pendingShortGap = "";
+        }
         ObserveLearningConsent();
         if (!inputs.Settings.IsLearningEnabled || e.IsInjected || e.IsPointerAction)
             ResetLearningFeedback();
         if (e.IsPointerAction)
         {
             ResetShortContext();
+            phraseLanguage = null;
             learningWordStartKnown = false;
             expectedCorrectionLayoutId = null;
             buffer.Clear();
@@ -183,12 +190,21 @@ public sealed class SystemInputCoordinator
             case SystemInputAction.CaseModifier:
                 return;
 
+            // Delete удаляет текст справа от курсора, слово слева остаётся прежним.
+            case SystemInputAction.Reset when e.VirtualKey == 0x2E:
+                ResetLearningFeedback();
+                return;
+
             // Случайный модификатор, клавиша навигации/неизвестная клавиша или нажатие с удержанием
             // модификатора отменяют слово.
             case SystemInputAction.Reject:
             case SystemInputAction.Reset:
             case SystemInputAction.LayoutModifier:
                 ResetShortContext();
+                // Сочетания смены раскладки не меняют текст, остальные клавиши могут переместить курсор.
+                if (e.VirtualKey is not (0xA2 or 0xA3 or 0xA4 or 0xA5) &&
+                    !(e.Win && (e.VirtualKey is 0x5B or 0x5C || e.Space)))
+                    phraseLanguage = null;
                 if (pendingLearning is not { } pending || pending.Removed != pending.DeleteLength ||
                     pending.Retyped != 0 || !e.Win || (e.VirtualKey is not (0x5B or 0x5C) && !e.Space))
                     ResetLearningFeedback();
@@ -257,6 +273,9 @@ public sealed class SystemInputCoordinator
                     else
                         checkInputStart = false;
                 }
+                // Исправление разделителей в числе не зависит от текста слева от курсора.
+                if (buffer.Rejected && char.IsAsciiDigit(ch) && inputs.Settings.IsNumericCorrectionEnabled)
+                    buffer.RestartUnknown();
                 if (buffer.AfterSpace || (!buffer.Rejected && buffer.Word.Length == 0))
                     wordContinuous = true;
                 buffer.Append(ch);
@@ -327,6 +346,8 @@ public sealed class SystemInputCoordinator
             layouts.ResolveLayout(current.LayoutHandle)?.Id == expectedLayout;
         if (!keepWord && !IsPendingLearningContext(current, settings))
             ResetLearningFeedback();
+        if (tracked is not { } focused || !IsSameFocus(focused, current))
+            phraseLanguage = null;
         expectedCorrectionLayoutId = null;
         tracked = current;
         currentLayout = alternativeLayout = null;
@@ -353,13 +374,13 @@ public sealed class SystemInputCoordinator
         settings.IsSplitShiftEnabled);
 
     /// <summary>
-    /// Формирует условия для обработки жеста Shift из текущего состояния отслеживания. Слово в буфере длиной
-    /// не менее двух символов даёт синтетический редактируемый контекст; переключение раскладки допускается
+    /// Формирует условия для обработки жеста Shift из текущего состояния отслеживания. Непустой буфер
+    /// даёт синтетический редактируемый контекст; переключение раскладки допускается
     /// только после сопоставления раскладки отслеживаемого активного окна с активной парой.
     /// </summary>
     private ShiftGestureContext BuildGestureContext(SwitcherSettings settings)
     {
-        EditContext? editingContext = buffer.Word.Length >= 2 && !buffer.Rejected
+        EditContext? editingContext = buffer.Word.Length > 0 && !buffer.Rejected && !buffer.StartUnknown
             ? new EditContext(
                 tracked is { } t ? $"{t.Window}:{t.ProcessId}:{t.FocusWindow}:{t.LayoutHandle}" : "",
                 revision,
@@ -405,7 +426,7 @@ public sealed class SystemInputCoordinator
                     if (tracked is not { } manualTarget || platform.GetForegroundContext() is not { } verifiedManual ||
                         !IsSameIdentity(manualTarget, verifiedManual) || IsDeclined(verifiedManual, inputs.Settings))
                         return;
-                    var plan = SystemInputPlan.For(buffer.Word.Length, buffer.AfterSpace, manual);
+                    var plan = SystemInputPlan.For(buffer.Word, prefixLength: 0, buffer.AfterSpace, manual);
                     if (platform.TryApplyInput(plan, manual.SwitchLayout ? manual.TargetLayoutId : null))
                     {
                         if (learnManual && currentLayout!.Language is { } source &&
@@ -473,6 +494,7 @@ public sealed class SystemInputCoordinator
         if (context is not { } current)
         {
             ResetShortContext();
+            phraseLanguage = null;
             ResetLearningFeedback();
             learningWordStartKnown = false;
             expectedCorrectionLayoutId = null;
@@ -488,6 +510,7 @@ public sealed class SystemInputCoordinator
         if (IsDeclined(current, settings) || !EnsurePairResolved(current, settings))
         {
             ResetShortContext();
+            phraseLanguage = null;
             ResetLearningFeedback();
             learningWordStartKnown = false;
             expectedCorrectionLayoutId = null;
@@ -512,6 +535,7 @@ public sealed class SystemInputCoordinator
             !IsSameIdentity(prior, current) || revision != bufferRevision)
         {
             ResetShortContext();
+            phraseLanguage = null;
             ResetLearningFeedback();
             learningWordStartKnown = false;
             buffer.Reject();
@@ -522,6 +546,7 @@ public sealed class SystemInputCoordinator
         if (!EnsurePairResolved(current, inputs.Settings))
         {
             ResetShortContext();
+            phraseLanguage = null;
             ResetLearningFeedback();
             learningWordStartKnown = false;
             buffer.Reject();
@@ -536,25 +561,61 @@ public sealed class SystemInputCoordinator
             capitalizeSentenceStart = platform.IsAtInputStart(current, buffer.Word.Length + 1, allowBeforeLastCharacter: true);
 
         string word = buffer.Word;
+        if (buffer.StartUnknown)
+        {
+            // Без начала слова допустимы только исправления, которым не нужен текст слева.
+            CorrectedWord? numeric = inputs.Settings.IsNumericCorrectionEnabled &&
+                StructuredTokenCorrection.NumericReplacement(word, currentDescriptor, alternativeDescriptor,
+                    terminal: boundary) is { } number
+                ? new CorrectedWord(number, currentDescriptor.Id, false, false) { IsStructured = true }
+                : null;
+            if (numeric is null)
+            {
+                if (boundary)
+                {
+                    pendingShortWord = null;
+                    pendingShortGap = "";
+                    previousWordEvidence = null;
+                }
+                return;
+            }
+            ApplyCorrection(inputs, current, currentDescriptor, alternativeDescriptor, numeric.Value, boundary,
+                capitalizeSentenceStart);
+            return;
+        }
         bool neutral = (boundary || pendingShortWord is not null) &&
             inputs.Decision.IsNeutralToken(word, currentDescriptor, alternativeDescriptor);
         CorrectedWord? correction = pendingShortWord is { } pending && wordContinuous && !neutral
             ? inputs.Decision.EvaluateShortPair(pending, word, currentDescriptor, alternativeDescriptor,
-                boundary, pendingShortSentenceStart)
+                boundary, pendingShortSentenceStart, pendingShortGap)
             : null;
         correction ??= boundary
             ? inputs.Decision.EvaluateBoundary(word, currentDescriptor, alternativeDescriptor, previousLanguage,
                 capitalizeSentenceStart, previousWordEvidence)
             : inputs.Decision.EvaluateInstant(buffer.Word, currentDescriptor, alternativeDescriptor, previousLanguage,
                 buffer.Word.Length, capitalizeSentenceStart);
+        if (correction is null && boundary && pendingShortWord is { } beforeTerm && wordContinuous &&
+            phraseLanguage is { } phrase && phrase == alternativeDescriptor.Language)
+            correction = inputs.Decision.EvaluateShortBeforeTerm(beforeTerm, pendingShortGap, word,
+                currentDescriptor, alternativeDescriptor, pendingShortSentenceStart);
 
         if (correction is not { } corrected)
         {
             if (boundary)
             {
+                // Число или общепринятое латинское обозначение между словами не определяет язык фразы.
+                if (pendingShortWord is not null && wordContinuous && pendingShortGap.Length == 0 &&
+                    SystemInputDecision.IsShortContextGap(word))
+                {
+                    pendingShortGap = word + " ";
+                    previousWordEvidence = null;
+                    return;
+                }
+                ObservePhrase(inputs.Decision, word, currentDescriptor);
                 pendingShortWord = wordContinuous &&
                     inputs.Decision.ShortAlternative(word, currentDescriptor, alternativeDescriptor) is not null
                     ? word : null;
+                pendingShortGap = "";
                 pendingShortSentenceStart = capitalizeSentenceStart;
                 previousWordEvidence = neutral || !wordContinuous ? null :
                     inputs.Decision.WordEvidence(word, currentDescriptor);
@@ -576,6 +637,15 @@ public sealed class SystemInputCoordinator
             return;
         }
 
+        ApplyCorrection(inputs, current, currentDescriptor, alternativeDescriptor, corrected, boundary,
+            capitalizeSentenceStart);
+    }
+
+    /// <summary>Повторно проверяет контекст, подставляет исправление и обновляет состояние после него.</summary>
+    private void ApplyCorrection(SystemInputSnapshot inputs, ForegroundContext current,
+        LayoutDescriptor currentDescriptor, LayoutDescriptor alternativeDescriptor, CorrectedWord corrected,
+        bool boundary, bool capitalizeSentenceStart)
+    {
         if (corrected.IsStructured && !wordContinuous)
             return;
 
@@ -595,6 +665,7 @@ public sealed class SystemInputCoordinator
             !IsSameIdentity(current, verified) || IsDeclined(verified, inputs.Settings))
         {
             ResetShortContext();
+            phraseLanguage = null;
             ResetLearningFeedback();
             learningWordStartKnown = false;
             buffer.Reject();
@@ -602,10 +673,11 @@ public sealed class SystemInputCoordinator
             return;
         }
 
-        var plan = SystemInputPlan.For(buffer.Word.Length + corrected.PrefixLength, buffer.AfterSpace, corrected);
+        var plan = SystemInputPlan.For(buffer.Word, corrected.PrefixLength, buffer.AfterSpace, corrected);
         if (!platform.TryApplyInput(plan, plan.SwitchLayout ? corrected.TargetLayoutId : null))
         {
             ResetShortContext();
+            phraseLanguage = null;
             ResetLearningFeedback();
             learningWordStartKnown = false;
             buffer.Reject();
@@ -628,7 +700,11 @@ public sealed class SystemInputCoordinator
         else
             ResetLearningFeedback();
         pendingShortWord = null;
+        pendingShortGap = "";
         buffer.Replace(corrected.LastWord ?? corrected.Replacement, automatic: !boundary);
+        if (boundary)
+            ObservePhrase(inputs.Decision, buffer.Word,
+                corrected.SwitchLayout ? alternativeDescriptor : currentDescriptor);
         expectedCorrectionLayoutId = corrected.SwitchLayout &&
             (!boundary || pendingLearning is not null || corrected.IsStructured || corrected.PrefixLength > 0)
             ? corrected.TargetLayoutId : null;
@@ -653,7 +729,7 @@ public sealed class SystemInputCoordinator
     /// разрешается.</summary>
     private static bool IsDeclined(ForegroundContext context, SwitcherSettings settings) =>
         context.IsSameProcess || context.IsPasswordField || context.IsElevated ||
-        (context.ExecutableName is { } name && settings.GameModeDeniedApps.Contains(name));
+        (AppIdentity.Normalize(context.ExecutableName) is { } name && settings.GameModeDeniedApps.Contains(name));
 
     /// <summary>
     /// Разрешает дескриптор раскладки переднего плана до одного из активных пар,
@@ -796,12 +872,22 @@ public sealed class SystemInputCoordinator
         revision = 0;
         bufferRevision = 0;
         previousLanguage = null;
+        phraseLanguage = null;
         gestures.Reset();
+    }
+
+    private void ObservePhrase(SystemInputDecision decision, string word, LayoutDescriptor layout)
+    {
+        if (decision.WordEvidence(word.TrimEnd('.', ',', '!', '?', ':', ';'), layout) is { } language)
+            phraseLanguage = language;
+        if (word.Length > 0 && word[^1] is '.' or '!' or '?')
+            phraseLanguage = null;
     }
 
     private void ResetShortContext()
     {
         pendingShortWord = null;
+        pendingShortGap = "";
         previousWordEvidence = null;
         pendingShortSentenceStart = false;
         wordContinuous = false;

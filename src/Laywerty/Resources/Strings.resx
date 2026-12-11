@@ -58,12 +58,12 @@
   <data name="TextCorrections" xml:space="preserve"><value>Case and ё</value></data>
   <data name="InstantCorrectionDescription" xml:space="preserve"><value>Correct the layout before a space, e.g. ghbdtn → привет.</value></data>
   <data name="InstantCorrectionRequiresAutoSwitch" xml:space="preserve"><value>Enable automatic switching to use instant correction.</value></data>
-  <data name="NumericCorrection" xml:space="preserve"><value>Numbers and versions</value></data>
-  <data name="NumericCorrectionDescription" xml:space="preserve"><value>Correct separators: 1ю5ю3 → 1.5.3.</value></data>
+  <data name="NumericCorrection" xml:space="preserve"><value>Numbers and IP addresses</value></data>
+  <data name="NumericCorrectionDescription" xml:space="preserve"><value>Correct separators: 192ю168ю1ю1 → 192.168.1.1.</value></data>
   <data name="ShortWordCorrection" xml:space="preserve"><value>Short words</value></data>
-  <data name="ShortWordCorrectionDescription" xml:space="preserve"><value>Use neighboring words: ns ult → ты где.</value></data>
+  <data name="ShortWordCorrectionDescription" xml:space="preserve"><value>Use neighboring words: d gjhn → в порт.</value></data>
   <data name="StructuredCorrection" xml:space="preserve"><value>Addresses and file names</value></data>
-  <data name="StructuredCorrectionDescription" xml:space="preserve"><value>Correct the layout: еюьу → t.me.</value></data>
+  <data name="StructuredCorrectionDescription" xml:space="preserve"><value>Correct the layout: пшергиюсщь → github.com.</value></data>
   <data name="TypoCorrection" xml:space="preserve"><value>Typo correction</value></data>
   <data name="TypoCorrectionDescription" xml:space="preserve"><value>Correct obvious typos after a space, e.g. teh → the.</value></data>
   <data name="TypoCorrectionUnavailableEnglish" xml:space="preserve"><value>English spelling dictionary unavailable. English typo correction cannot run.</value></data>
@@ -80,7 +80,7 @@
   <data name="Word" xml:space="preserve"><value>Word</value></data>
   <data name="InvalidWordException" xml:space="preserve"><value>Enter 2–20 characters with at least one letter and no prohibited characters.</value></data>
   <data name="ApplicationIdentifier" xml:space="preserve"><value>Application identifier</value></data>
-  <data name="InvalidApplication" xml:space="preserve"><value>Enter a valid application identifier.</value></data>
+  <data name="InvalidApplication" xml:space="preserve"><value>Enter an executable file name, for example notepad.exe.</value></data>
   <data name="LearnedExceptions" xml:space="preserve"><value>Learned exceptions</value></data>
   <data name="LearnedExceptionsDescription" xml:space="preserve"><value>Words excluded from automatic correction when personal learning is enabled.</value></data>
   <data name="Original" xml:space="preserve"><value>Original</value></data>

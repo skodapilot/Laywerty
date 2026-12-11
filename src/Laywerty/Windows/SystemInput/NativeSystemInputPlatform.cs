@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using Laywerty.Core.Settings;
 using Laywerty.Windows.Layouts;
 
 namespace Laywerty.Windows.SystemInput;
@@ -186,14 +187,25 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
         return PostMessageW(focus, InputLanguageChangeRequest, 0, layout);
     }
 
+    /// <summary>Идентификатор приложения процесса или null, если сведения о процессе недоступны.</summary>
+    internal static string? ExecutableNameOf(uint processId)
+    {
+        if (!OperatingSystem.IsWindows())
+            return null;
+        nint process = OpenProcess(ProcessQueryLimitedInformation, false, processId);
+        if (process == 0)
+            return null;
+        try { return ReadImageName(process); }
+        finally { CloseHandle(process); }
+    }
+
     private static string? ReadImageName(nint process)
     {
-        var buffer = new StringBuilder(512);
+        var buffer = new StringBuilder(1024);
         uint size = (uint)buffer.Capacity;
         if (!QueryFullProcessImageNameW(process, 0, buffer, ref size))
             return null;
-        string name = Path.GetFileName(buffer.ToString());
-        return string.IsNullOrEmpty(name) ? null : name;
+        return AppIdentity.Normalize(buffer.ToString(0, (int)size));
     }
 
     private static bool TryReadElevation(nint process, out bool elevated)
@@ -383,7 +395,7 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern nint OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, uint dwProcessId);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool QueryFullProcessImageNameW(nint hProcess, uint dwFlags, StringBuilder lpExeName, ref uint lpdwSize);
 

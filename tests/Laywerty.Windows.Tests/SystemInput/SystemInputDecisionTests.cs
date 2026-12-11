@@ -36,6 +36,27 @@ public class SystemInputDecisionTests
     }
 
     [Theory]
+    [InlineData("192ю168ю1ю", "192.168.1.")]
+    [InlineData("192.168.1ю", "192.168.1.")]
+    [InlineData("1ю", "1.")]
+    public void NumericCorrectionConvertsTrailingSeparatorAtBoundary(string input, string expected)
+    {
+        var fixture = new Fixture();
+        Assert.Equal(expected, fixture.Decision.EvaluateBoundary(input, Ru, Us, null)?.Replacement);
+        Assert.Null(fixture.Decision.EvaluateInstant("192.168.1ю", Ru, Us, null, 10));
+    }
+
+    [Theory]
+    [InlineData("5б")]
+    [InlineData("1.5б")]
+    public void NumericCorrectionKeepsTrailingCommaKey(string input)
+    {
+        var fixture = new Fixture();
+        Assert.NotEqual(input.Replace('б', ','), fixture.Decision.EvaluateBoundary(input, Ru, Us, null)?.Replacement);
+    }
+
+    [Theory]
+    [InlineData("пшергиюсщь", "github.com")]
     [InlineData("еюьу", "t.me")]
     [InlineData("нфюкг", "ya.ru")]
     [InlineData("зрщещюозп", "photo.jpg")]
@@ -143,6 +164,14 @@ public class SystemInputDecisionTests
             ? WordDictionary.Load(new StringReader("hello"), new StringReader("можно\nгде"))
             : DictionaryPack.LoadBase(stream);
         var fixture = new Fixture(dictionary);
+        Assert.Equal("192.168.1.1", fixture.Decision.EvaluateInstant("192ю168ю1ю1", Ru, Us, null, 11)?.Replacement);
+        if (stream is not null)
+        {
+            Assert.Equal("в порт", fixture.Decision.EvaluateShortPair("d", "gjhn", Us, Ru, true, false)?.Replacement);
+            Assert.Equal("в usb порт",
+                fixture.Decision.EvaluateShortPair("d", "gjhn", Us, Ru, true, false, "usb ")?.Replacement);
+            Assert.Equal("github.com", fixture.Decision.EvaluateInstant("пшергиюсщь", Ru, Us, null, 10)?.Replacement);
+        }
         Assert.Equal("а можно", fixture.Decision.EvaluateShortPair("f", "vj;yj", Us, Ru, true, false)?.Replacement);
         Assert.Equal("ты где", fixture.Decision.EvaluateShortPair("ns", "ult", Us, Ru, true, false)?.Replacement);
         Assert.Equal("t.me", fixture.Decision.EvaluateInstant("еюьу", Ru, Us, null, 4)?.Replacement);

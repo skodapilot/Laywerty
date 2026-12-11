@@ -18,6 +18,7 @@ public sealed class KeyboardWordBuffer
     private bool afterSpace;
     private bool automatic;
     private bool rejected;
+    private bool startUnknown;
 
     /// <summary>Накопленное слово или пустая строка, если ничего не набрано.</summary>
     public string Word => word.ToString();
@@ -33,6 +34,16 @@ public sealed class KeyboardWordBuffer
 
     /// <summary>Последняя замена была автоматической (мгновенной), а не ручной отменой/повтором.</summary>
     public bool Automatic => automatic;
+
+    /// <summary>Слово начато после потери контекста: текст слева от него неизвестен.</summary>
+    public bool StartUnknown => startUnknown;
+
+    /// <summary>Начинает новое слово, не зная, что находится слева от курсора.</summary>
+    public void RestartUnknown()
+    {
+        Clear();
+        startUnknown = true;
+    }
 
     /// <summary>
     /// Добавляет символ к текущему слову. Если только что был введён пробел-разделитель,
@@ -102,5 +113,6 @@ public sealed class KeyboardWordBuffer
         afterSpace = false;
         automatic = false;
         rejected = false;
+        startUnknown = false;
     }
 }

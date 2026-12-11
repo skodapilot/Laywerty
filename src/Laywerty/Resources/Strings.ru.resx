@@ -58,12 +58,12 @@
   <data name="TextCorrections" xml:space="preserve"><value>Регистр и буква ё</value></data>
   <data name="InstantCorrectionDescription" xml:space="preserve"><value>Исправлять раскладку до пробела, например ghbdtn → привет.</value></data>
   <data name="InstantCorrectionRequiresAutoSwitch" xml:space="preserve"><value>Включите автопереключение для мгновенной коррекции.</value></data>
-  <data name="NumericCorrection" xml:space="preserve"><value>Числа и версии</value></data>
-  <data name="NumericCorrectionDescription" xml:space="preserve"><value>Исправлять разделители: 1ю5ю3 → 1.5.3.</value></data>
+  <data name="NumericCorrection" xml:space="preserve"><value>Числа и IP-адреса</value></data>
+  <data name="NumericCorrectionDescription" xml:space="preserve"><value>Исправлять разделители: 192ю168ю1ю1 → 192.168.1.1.</value></data>
   <data name="ShortWordCorrection" xml:space="preserve"><value>Короткие слова</value></data>
-  <data name="ShortWordCorrectionDescription" xml:space="preserve"><value>Учитывать соседние слова: ns ult → ты где.</value></data>
+  <data name="ShortWordCorrectionDescription" xml:space="preserve"><value>Учитывать соседние слова: d gjhn → в порт.</value></data>
   <data name="StructuredCorrection" xml:space="preserve"><value>Адреса и имена файлов</value></data>
-  <data name="StructuredCorrectionDescription" xml:space="preserve"><value>Исправлять раскладку: еюьу → t.me.</value></data>
+  <data name="StructuredCorrectionDescription" xml:space="preserve"><value>Исправлять раскладку: пшергиюсщь → github.com.</value></data>
   <data name="TypoCorrection" xml:space="preserve"><value>Исправление опечаток</value></data>
   <data name="TypoCorrectionDescription" xml:space="preserve"><value>Исправлять очевидные опечатки после пробела, например првиет → привет.</value></data>
   <data name="TypoCorrectionUnavailableEnglish" xml:space="preserve"><value>Английский словарь опечаток недоступен. Опечатки на английском не исправляются.</value></data>
@@ -80,7 +80,7 @@
   <data name="Word" xml:space="preserve"><value>Слово</value></data>
   <data name="InvalidWordException" xml:space="preserve"><value>Введите 2–20 символов, хотя бы одну букву и без запрещённых знаков.</value></data>
   <data name="ApplicationIdentifier" xml:space="preserve"><value>Идентификатор приложения</value></data>
-  <data name="InvalidApplication" xml:space="preserve"><value>Введите допустимый идентификатор приложения.</value></data>
+  <data name="InvalidApplication" xml:space="preserve"><value>Введите имя исполняемого файла, например notepad.exe.</value></data>
   <data name="LearnedExceptions" xml:space="preserve"><value>Авто-исключения</value></data>
   <data name="LearnedExceptionsDescription" xml:space="preserve"><value>Слова, которые не исправляются автоматически при включённом персональном обучении.</value></data>
   <data name="Original" xml:space="preserve"><value>Исходное слово</value></data>

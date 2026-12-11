@@ -97,10 +97,11 @@ public class SettingsViewModelTests
         await model.RefreshAsync();
         Assert.True(await model.SetActiveLayoutsAsync("us", "ru"));
         Assert.True(await model.AddWordExceptionAsync("  HELLO  "));
-        Assert.True(await model.SetGameDeniedAsync("App", true));
+        Assert.True(await model.SetGameDeniedAsync(@"  C:\Apps\App.EXE  ", true));
+        Assert.False(await model.SetGameDeniedAsync(@"C:\Apps\", true));
         var snapshot = model.Settings!;
         Assert.Contains("hello", snapshot.WordExceptions);
-        Assert.Contains("App", snapshot.GameModeDeniedApps);
+        Assert.Equal(new[] { "app.exe" }, snapshot.GameModeDeniedApps);
 
         Assert.True(await model.RemoveWordExceptionAsync("HELLO"));
         Assert.True(await model.SetGameDeniedAsync("App", false));

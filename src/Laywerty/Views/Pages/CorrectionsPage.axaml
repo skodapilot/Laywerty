@@ -24,9 +24,9 @@
             <Border Classes="group settingCard">
                 <views:SettingRow>
                     <StackPanel Classes="settingText">
-                        <TextBlock Classes="settingTitle" Tag="NumericCorrection" Text="Numbers and versions" />
+                        <TextBlock Classes="settingTitle" Tag="NumericCorrection" Text="Numbers and IP addresses" />
                         <TextBlock Classes="secondary settingDescription" Tag="NumericCorrectionDescription"
-                                   Text="Correct separators: 1ю5ю3 → 1.5.3." />
+                                   Text="Correct separators: 192ю168ю1ю1 → 192.168.1.1." />
                     </StackPanel>
                     <ToggleSwitch Name="NumericCorrection" Grid.Column="1" Classes="settingControl" Tag="NumericCorrection" />
                 </views:SettingRow>
@@ -36,7 +36,7 @@
                     <StackPanel Classes="settingText">
                         <TextBlock Classes="settingTitle" Tag="ShortWordCorrection" Text="Short words" />
                         <TextBlock Classes="secondary settingDescription" Tag="ShortWordCorrectionDescription"
-                                   Text="Use neighboring words: ns ult → ты где." />
+                                   Text="Use neighboring words: d gjhn → в порт." />
                     </StackPanel>
                     <ToggleSwitch Name="ShortWordCorrection" Grid.Column="1" Classes="settingControl" Tag="ShortWordCorrection" />
                 </views:SettingRow>
@@ -46,7 +46,7 @@
                     <StackPanel Classes="settingText">
                         <TextBlock Classes="settingTitle" Tag="StructuredCorrection" Text="Addresses and file names" />
                         <TextBlock Classes="secondary settingDescription" Tag="StructuredCorrectionDescription"
-                                   Text="Correct the layout: еюьу → t.me." />
+                                   Text="Correct the layout: пшергиюсщь → github.com." />
                     </StackPanel>
                     <ToggleSwitch Name="StructuredCorrection" Grid.Column="1" Classes="settingControl" Tag="StructuredCorrection" />
                 </views:SettingRow>

@@ -44,7 +44,7 @@ public class SettingsTests : IDisposable
             ThemePreference = ThemePreference.Dark,
             UseTechnicalVocabulary = true,
             WordExceptions = ["привет"],
-            GameModeDeniedApps = ImmutableHashSet.Create("editor")
+            GameModeDeniedApps = ImmutableHashSet.Create("editor.exe")
         };
 
         var copy = SettingsStore.DetachedCopy(source);
@@ -60,7 +60,7 @@ public class SettingsTests : IDisposable
         Assert.False(source.IsAutoSwitchEnabled);
         Assert.Equal("windows:us", source.ActiveLayoutIds[0]);
         Assert.Contains("привет", source.WordExceptions);
-        Assert.Contains("editor", source.GameModeDeniedApps);
+        Assert.Contains("editor.exe", source.GameModeDeniedApps);
     }
 
     [Fact]
@@ -290,19 +290,19 @@ public class SettingsTests : IDisposable
     public void OnlyPermanentDenialsAreSavedAcrossGameModeSessions()
     {
         var policy = new GameModePolicy();
-        policy.Deny("denied");
-        policy.Activate("transient", true, false, TimeSpan.Zero);
+        policy.Deny("denied.exe");
+        policy.Activate("transient.exe", true, false, TimeSpan.Zero);
         Assert.True(policy.IsActiveForFrontmost(TimeSpan.Zero));
         var settings = new SwitcherSettings { GameModeDeniedApps = policy.DeniedApps };
         var store = new SettingsStore(SettingsPath);
         store.Save(settings);
         var loaded = store.Load();
         var restored = new GameModePolicy(loaded.GameModeDeniedApps);
-        restored.Activate("denied", true, false, TimeSpan.Zero);
+        restored.Activate("denied.exe", true, false, TimeSpan.Zero);
         Assert.False(restored.IsActiveForFrontmost(TimeSpan.Zero));
-        restored.Activate("transient", false, false, TimeSpan.Zero);
+        restored.Activate("transient.exe", false, false, TimeSpan.Zero);
         Assert.False(restored.IsActiveForFrontmost(TimeSpan.Zero));
-        Assert.Equal(new[] { "denied" }, loaded.GameModeDeniedApps);
+        Assert.Equal(new[] { "denied.exe" }, loaded.GameModeDeniedApps);
         Assert.DoesNotContain("transient", File.ReadAllText(SettingsPath));
     }
 
@@ -524,8 +524,7 @@ public class SettingsTests : IDisposable
             IsPerAppLayoutEnabled = true,
             AppProfiles = new(StringComparer.OrdinalIgnoreCase) { ["App"] = new() },
             ManualLayoutOverrides = new(StringComparer.OrdinalIgnoreCase) { ["App"] = "ru" },
-            RememberedLayouts = new(StringComparer.OrdinalIgnoreCase) { ["App"] = "en" },
-            GameModeDeniedApps = ImmutableHashSet.Create(StringComparer.OrdinalIgnoreCase, "App")
+            RememberedLayouts = new(StringComparer.OrdinalIgnoreCase) { ["App"] = "en" }
         };
         var store = new SettingsStore(SettingsPath);
         AssertExactIdentities(settings);
@@ -542,25 +541,23 @@ public class SettingsTests : IDisposable
             Assert.Null(layouts.ResolveLayout("app", ["en", "ru"]));
             Assert.Equal("en", layouts.ResolveLayout("App", ["en"]));
             Assert.Null(layouts.ResolveLayout("app", ["en"]));
-            Assert.Contains("App", snapshot.GameModeDeniedApps);
-            Assert.DoesNotContain("app", snapshot.GameModeDeniedApps, snapshot.GameModeDeniedApps.KeyComparer);
-            Assert.Equal(2, snapshot.GameModeDeniedApps.Add("app").Count);
         }
     }
 
     [Fact]
-    public void ReplacedGameDenialsKeepOrdinalIdentity()
+    public void ReplacedGameDenialsUseApplicationIdentity()
     {
         var settings = new SwitcherSettings
         {
             GameModeDeniedApps = ImmutableHashSet.Create(StringComparer.OrdinalIgnoreCase, "App")
         };
-        Assert.DoesNotContain("app", settings.GameModeDeniedApps, settings.GameModeDeniedApps.KeyComparer);
-        settings.GameModeDeniedApps = settings.GameModeDeniedApps.Add("app");
+        settings.GameModeDeniedApps = settings.GameModeDeniedApps.Add(@"C:\Tools\APP.exe");
+        Assert.Equal(new[] { "app.exe" }, settings.GameModeDeniedApps);
+        Assert.Same(StringComparer.Ordinal, settings.GameModeDeniedApps.KeyComparer);
 
         var store = new SettingsStore(SettingsPath);
         store.Save(settings);
-        Assert.Equal(2, store.Load().GameModeDeniedApps.Count);
+        Assert.Equal(new[] { "app.exe" }, store.Load().GameModeDeniedApps);
     }
 
     [Fact]

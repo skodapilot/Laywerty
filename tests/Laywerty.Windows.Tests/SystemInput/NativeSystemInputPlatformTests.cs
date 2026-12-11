@@ -13,6 +13,13 @@ public sealed class NativeSystemInputPlatformTests
     }
 
     [Fact]
+    public void ExecutableNameIsFullFileNameOfProcess()
+    {
+        string expected = Path.GetFileName(Environment.ProcessPath!).ToLowerInvariant();
+        Assert.Equal(expected, NativeSystemInputPlatform.ExecutableNameOf((uint)Environment.ProcessId));
+    }
+
+    [Fact]
     public void NativeInputLayoutMatchesProcessBitness()
     {
         var input = typeof(NativeSystemInputPlatform).GetNestedType("INPUT", BindingFlags.NonPublic)!;

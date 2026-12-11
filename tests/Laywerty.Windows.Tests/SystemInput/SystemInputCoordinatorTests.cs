@@ -33,6 +33,106 @@ public class SystemInputCoordinatorTests
         Assert.Equal(expected.Split(' ')[1], fixture.Coordinator.Buffer.Word);
     }
 
+    [Theory]
+    [InlineData("usb", "ты usb где")]
+    [InlineData("USB", "ты USB где")]
+    [InlineData("2", "ты 2 где")]
+    public void ShortWordCorrectionSkipsCommonLatinTerm(string gap, string expected)
+    {
+        var fixture = new Fixture();
+        fixture.Coordinator.Start();
+        foreach (char c in "ns " + gap + " ult")
+        {
+            if (c == ' ')
+                fixture.Coordinator.OnEvent(Boundary());
+            else
+                fixture.Type(c);
+        }
+        var applied = Assert.Single(fixture.Platform.Applied);
+        Assert.Equal(expected, applied.Plan.Replacement);
+        Assert.Equal(expected.Length, applied.Plan.BackspaceCount);
+        Assert.Equal(LayoutProjection.RussianId, applied.Target);
+        Assert.Equal("где", fixture.Coordinator.Buffer.Word);
+    }
+
+    [Fact]
+    public void ShortWordBeforeLatinTermUsesRussianPhraseAfterManualSwitch()
+    {
+        var fixture = new Fixture();
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Coordinator.Start();
+        TypeWords(fixture, "привет ");
+        fixture.Coordinator.OnEvent(Chord());
+        fixture.Platform.Next = Context(layoutHandle: UsHandle);
+        TypeWords(fixture, "lawicel, b vcds, b vcp ");
+        Assert.Equal(new[] { "и vcds,", "и vcp" }, fixture.Platform.Applied.Select(input => input.Plan.Replacement));
+        Assert.All(fixture.Platform.Applied, input =>
+        {
+            Assert.Null(input.Target);
+            Assert.False(input.Plan.SwitchLayout);
+            Assert.True(input.Plan.TrailingSpace);
+        });
+        Assert.Equal(8, fixture.Platform.Applied[0].Plan.BackspaceCount);
+    }
+
+    [Theory]
+    [InlineData("b vcds ")]
+    [InlineData("hello b vcds ")]
+    [InlineData("привет. b vcds ")]
+    public void ShortWordBeforeLatinTermNeedsRussianPhrase(string english)
+    {
+        var fixture = new Fixture();
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Coordinator.Start();
+        if (english.StartsWith("привет", StringComparison.Ordinal))
+        {
+            TypeWords(fixture, "привет. ");
+            english = english["привет. ".Length..];
+        }
+        fixture.Platform.Next = Context(layoutHandle: UsHandle);
+        TypeWords(fixture, english);
+        Assert.DoesNotContain(fixture.Platform.Applied, input => input.Plan.Replacement.StartsWith('и'));
+    }
+
+    [Fact]
+    public void ShortWordBeforeLatinTermForgetsPhraseAfterNavigation()
+    {
+        var fixture = new Fixture();
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Coordinator.Start();
+        TypeWords(fixture, "привет ");
+        fixture.Coordinator.OnEvent(Text('x') with { VirtualKey = 0x25, Text = null });
+        fixture.Platform.Next = Context(layoutHandle: UsHandle);
+        TypeWords(fixture, "b vcds ");
+        Assert.Empty(fixture.Platform.Applied);
+    }
+
+    private static void TypeWords(Fixture fixture, string text)
+    {
+        foreach (char c in text)
+        {
+            if (c == ' ')
+                fixture.Coordinator.OnEvent(Boundary());
+            else
+                fixture.Type(c);
+        }
+    }
+
+    [Fact]
+    public void ShortWordCorrectionDoesNotSkipOrdinaryEnglishWord()
+    {
+        var fixture = new Fixture();
+        fixture.Coordinator.Start();
+        foreach (char c in "ns hello ult")
+        {
+            if (c == ' ')
+                fixture.Coordinator.OnEvent(Boundary());
+            else
+                fixture.Type(c);
+        }
+        Assert.DoesNotContain(fixture.Platform.Applied, input => input.Plan.Replacement.Contains("ты"));
+    }
+
     [Fact]
     public void NumericCorrectionContinuesAfterFirstSeparatorWithoutSwitching()
     {
@@ -41,10 +141,74 @@ public class SystemInputCoordinatorTests
         fixture.Coordinator.Start();
         foreach (char c in "1ю5ю3")
             fixture.Type(c);
-        Assert.Equal(new[] { "1.5", "1.5.3" },
+        Assert.Equal(new[] { ".5", ".3" },
             fixture.Platform.Applied.Select(input => input.Plan.Replacement));
+        Assert.All(fixture.Platform.Applied, input => Assert.Equal(2, input.Plan.BackspaceCount));
+        Assert.Equal("1.5.3", fixture.Coordinator.Buffer.Word);
         Assert.All(fixture.Platform.Applied, input => Assert.Null(input.Target));
         Assert.Equal(0, fixture.Settings.Statistics.AutoSwitchCount);
+    }
+
+    [Theory]
+    [InlineData(0x08)]
+    [InlineData(0x25)]
+    [InlineData(0x24)]
+    public void NumericCorrectionWorksAfterUnknownWordStart(int key)
+    {
+        var fixture = new Fixture();
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Coordinator.Start();
+        TypeWords(fixture, "привет ");
+        if (key == 0x08)
+            for (int i = 0; i < 8; i++)
+                fixture.Coordinator.OnEvent(Text('x') with { VirtualKey = key, Text = null, Backspace = true });
+        else
+            fixture.Coordinator.OnEvent(Text('x') with { VirtualKey = key, Text = null });
+        Assert.True(fixture.Coordinator.Buffer.Rejected);
+        foreach (char c in "192ю168ю1")
+            fixture.Type(c);
+        Assert.Equal(new[] { ".1", ".1" }, fixture.Platform.Applied.Select(input => input.Plan.Replacement));
+        Assert.Equal("192.168.1", fixture.Coordinator.Buffer.Word);
+        fixture.Type('ю');
+        fixture.Coordinator.OnEvent(Boundary());
+        var terminal = fixture.Platform.Applied[^1];
+        Assert.Equal("192.168.1.", terminal.Plan.Replacement);
+        Assert.Equal(11, terminal.Plan.BackspaceCount);
+        Assert.True(terminal.Plan.TrailingSpace);
+    }
+
+    [Fact]
+    public void UnknownWordStartAllowsOnlyNumericCorrection()
+    {
+        var fixture = new Fixture();
+        fixture.Coordinator.Start();
+        TypeWords(fixture, "hello ");
+        fixture.Coordinator.OnEvent(Text('x') with { VirtualKey = 0x25, Text = null });
+        Assert.True(fixture.Coordinator.Buffer.Rejected);
+        foreach (char c in "1ghbdtn")
+            fixture.Type(c);
+        fixture.Coordinator.OnEvent(Boundary());
+        fixture.Coordinator.OnEvent(Text('x') with { VirtualKey = 0x25, Text = null });
+        foreach (char c in "ghbdtn")
+            fixture.Type(c);
+        fixture.Coordinator.OnEvent(Boundary());
+        Assert.Empty(fixture.Platform.Applied);
+    }
+
+    [Fact]
+    public void DeleteKeyKeepsWordBeforeCaret()
+    {
+        var fixture = new Fixture();
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Coordinator.Start();
+        TypeWords(fixture, "привет ");
+        fixture.Type('1');
+        fixture.Coordinator.OnEvent(Text('x') with { VirtualKey = 0x2E, Text = null });
+        Assert.False(fixture.Coordinator.Buffer.Rejected);
+        foreach (char c in "92ю1")
+            fixture.Type(c);
+        Assert.Equal("192.1", fixture.Coordinator.Buffer.Word);
+        Assert.Equal(2, Assert.Single(fixture.Platform.Applied).Plan.BackspaceCount);
     }
 
     [Fact]
@@ -228,13 +392,16 @@ public class SystemInputCoordinatorTests
         AssertDeclines(Context(sameProcess: true));
     }
 
-    [Fact]
-    public void DeniedAppDeclines()
+    [Theory]
+    [InlineData("game.exe", "game.exe")]
+    [InlineData(@"C:\Games\Game.EXE", "game.exe")]
+    [InlineData("Game", "Game.exe")]
+    public void DeniedAppDeclines(string deniedApp, string executable)
     {
         var denied = new Fixture();
-        denied.DeniedApps = ["game.exe"];
+        denied.DeniedApps = [deniedApp];
         denied.Coordinator.Start();
-        denied.Platform.Next = Context(executable: "game.exe");
+        denied.Platform.Next = Context(executable: executable);
         denied.Type('h');
         denied.Coordinator.OnEvent(Boundary());
         Assert.Empty(denied.Platform.Applied);
@@ -960,6 +1127,39 @@ public class SystemInputCoordinatorTests
         Assert.Equal(LayoutProjection.RussianId, applied.Target);
         Assert.Equal(1, fixture.Settings.Statistics.OptionSwitchCount);
         Assert.Equal("привет", fixture.Coordinator.Buffer.Word);
+        Assert.Empty(fixture.Platform.LayoutSwitchRequests);
+    }
+
+    [Theory]
+    [InlineData('.', 'ю', false, false, false)]
+    [InlineData('/', '.', false, false, false)]
+    [InlineData('d', 'в', false, false, false)]
+    [InlineData('в', 'd', true, false, false)]
+    [InlineData('.', '/', true, false, false)]
+    [InlineData('в', 'd', true, true, false)]
+    [InlineData('.', 'ю', false, false, true)]
+    [InlineData('/', '.', false, false, true)]
+    [InlineData('в', 'd', true, false, true)]
+    [InlineData('в', 'd', true, true, true)]
+    public void DoubleShiftConvertsSingleBufferedCharacter(char source, char replacement, bool russian,
+        bool afterSpace, bool autoSwitch)
+    {
+        var fixture = new Fixture(new ManualClock()) { AutoSwitchEnabled = autoSwitch };
+        fixture.Platform.Next = Context(layoutHandle: russian ? RussianHandle : UsHandle);
+        fixture.Coordinator.Start();
+        fixture.Type(source);
+        if (afterSpace)
+            fixture.Coordinator.OnEvent(Boundary());
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+
+        var applied = Assert.Single(fixture.Platform.Applied);
+        Assert.Equal(new SystemInputPlan(afterSpace ? 2 : 1, replacement.ToString(), afterSpace, true), applied.Plan);
+        Assert.Equal(russian ? LayoutProjection.UsId : LayoutProjection.RussianId, applied.Target);
+        Assert.Equal(replacement.ToString(), fixture.Coordinator.Buffer.Word);
+        Assert.Equal(1, fixture.Settings.Statistics.OptionSwitchCount);
         Assert.Empty(fixture.Platform.LayoutSwitchRequests);
     }
 

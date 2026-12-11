@@ -172,11 +172,14 @@ public sealed class SwitcherSettings
         get;
         set => field = CopyMap(value);
     } = new(StringComparer.Ordinal);
+    /// <summary>Исключённые приложения в виде <see cref="AppIdentity"/>; недопустимые значения остаются
+    /// видимыми для <see cref="Validate"/>.</summary>
     [JsonRequired]
     public ImmutableHashSet<string> GameModeDeniedApps
     {
         get;
-        set => field = value is null ? null! : value.WithComparer(StringComparer.Ordinal);
+        set => field = value is null ? null! :
+            value.Select(id => AppIdentity.Normalize(id) ?? id).ToImmutableHashSet(StringComparer.Ordinal);
     } = ImmutableHashSet.Create<string>(StringComparer.Ordinal);
     [JsonRequired]
     public Statistics Statistics { get; set; } = new();

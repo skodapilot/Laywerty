@@ -25,4 +25,20 @@ public readonly record struct SystemInputPlan(int BackspaceCount, string Replace
         bool switchLayout = correction.SwitchLayout;
         return new SystemInputPlan(backspaceCount, correction.Replacement, trailingSpace, switchLayout);
     }
+
+    /// <summary>
+    /// Формирует план для исправления внутри слова, перепечатывая только изменившийся хвост: длинная
+    /// подстановка во время быстрого набора искажается в некоторых приложениях.
+    /// </summary>
+    public static SystemInputPlan For(string typedWord, int prefixLength, bool afterSpace, CorrectedWord correction)
+    {
+        var plan = For(typedWord.Length + prefixLength, afterSpace, correction);
+        if (prefixLength != 0 || afterSpace)
+            return plan;
+        string replacement = correction.Replacement;
+        int common = 0;
+        while (common < typedWord.Length && common < replacement.Length && typedWord[common] == replacement[common])
+            common++;
+        return plan with { BackspaceCount = typedWord.Length - common, Replacement = replacement[common..] };
+    }
 }

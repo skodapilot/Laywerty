@@ -35,8 +35,21 @@ internal static class StructuredTokenCorrection
         "ico", "mp3", "wav", "mp4", "mkv", "avi", "log", "ini", "cfg", "sql", "bak"
     };
 
-    internal static string? NumericReplacement(string word, LayoutDescriptor current, LayoutDescriptor alternative)
+    /// <param name="terminal">Токен завершён, поэтому последняя «ю» после цифры означает точку.</param>
+    internal static string? NumericReplacement(string word, LayoutDescriptor current, LayoutDescriptor alternative,
+        bool terminal = false)
     {
+        // Запятую в конце не восстанавливаем: «5б» чаще обозначает класс, чем «5,».
+        if (terminal && word.Length > 1 && word[^1] == 'ю' && char.IsAsciiDigit(word[^2]))
+        {
+            string core = word[..^1];
+            if (NumericReplacement(core, current, alternative) is { } replaced)
+                return replaced + ".";
+            return current.Language == Language.Russian && char.IsAsciiDigit(core[0]) && Numeric.IsMatch(core)
+                ? core + "."
+                : null;
+        }
+
         if (current.Language != Language.Russian)
             return null;
 
@@ -61,7 +74,7 @@ internal static class StructuredTokenCorrection
     internal static string? ManualNumericReplacement(string word, LayoutDescriptor current, LayoutDescriptor alternative) =>
         current.Language == Language.English && SlashNumber.IsMatch(word)
             ? word.Replace('/', '.')
-            : NumericReplacement(word, current, alternative);
+            : NumericReplacement(word, current, alternative, terminal: true);
 
     internal static bool IsNumeric(string word) =>
         word.Any(char.IsDigit) && (Numeric.IsMatch(word) || SlashNumber.IsMatch(word));
