@@ -16,6 +16,10 @@ public interface ISystemInputPlatform
     /// <summary>Подтверждает доступное незапароленное поле без чтения его текста.</summary>
     bool CanLearn(ForegroundContext context) => false;
 
+    /// <summary>Преобразует подтверждённое выделение в том же поле без буфера обмена.</summary>
+    internal SelectionConversionResult ConvertSelection(ForegroundContext context, string targetLayoutId,
+        Func<string, string?> convert) => SelectionConversionResult.Unavailable;
+
     /// <summary>
     /// Применяет синтезированные нажатия клавиш, описанные <paramref name="plan"/>, переключаясь на
     /// <paramref name="targetLayoutId"/> первым, если не null. Возвращает true только тогда, когда каждое
@@ -26,4 +30,14 @@ public interface ISystemInputPlatform
     // Переключение только по раскладке: разрешите ID раскладки в установленный HKL и запросите его на потоке
     // активного окна. True только если переключение было успешно запрошено.
     bool TrySwitchLayout(string targetLayoutId);
+}
+
+internal enum SelectionConversionResult
+{
+    // Провайдер не поддерживает чтение выделения. Допустимо обычное исправление отслеживаемого слова.
+    Unavailable,
+    NoSelection,
+    // Выделение есть или его состояние не удалось подтвердить. Буферное исправление недопустимо.
+    NotConverted,
+    Converted
 }

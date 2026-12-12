@@ -325,6 +325,9 @@ public sealed class SystemInputHook : IDisposable
         SetCapsLockState();
     }
 
+    internal static bool HasHeldModifiers() => IsDown(VirtualKeyShift) || IsDown(VirtualKeyControl) ||
+        IsDown(VirtualKeyMenu) || IsDown(VirtualKeyLeftWindows) || IsDown(VirtualKeyRightWindows);
+
     private static bool IsDown(int virtualKey) => (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
 
     [StructLayout(LayoutKind.Sequential)]

@@ -1131,6 +1131,87 @@ public class SystemInputCoordinatorTests
     }
 
     [Theory]
+    [InlineData("cjpdexyjt", "созвучное", false, false)]
+    [InlineData("ghbdtn vbh", "привет мир", false, true)]
+    [InlineData("созвучное", "cjpdexyjt", true, true)]
+    public void DoubleShiftConvertsSelectionBeforeBufferedWord(string source, string replacement,
+        bool russian, bool hasBufferedWord)
+    {
+        var fixture = new Fixture(new ManualClock()) { AutoSwitchEnabled = false };
+        fixture.Platform.Next = Context(layoutHandle: russian ? RussianHandle : UsHandle);
+        fixture.Platform.SelectedText = source;
+        fixture.Coordinator.Start();
+        if (hasBufferedWord)
+            fixture.Type(russian ? 'ф' : 'a');
+
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+        Assert.Equal(source, fixture.Platform.SelectedText);
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+
+        Assert.Equal(replacement, fixture.Platform.SelectedText);
+        Assert.Equal(russian ? LayoutProjection.UsId : LayoutProjection.RussianId,
+            fixture.Platform.SelectionTarget);
+        Assert.Empty(fixture.Platform.Applied);
+        Assert.Equal(1, fixture.Settings.Statistics.OptionSwitchCount);
+        Assert.Equal("", fixture.Coordinator.Buffer.Word);
+    }
+
+    [Theory]
+    [InlineData("cjpdexyjt", true, null)]
+    [InlineData("123", false, null)]
+    [InlineData("cjpdexyjt", false, "denied")]
+    [InlineData("cjpdexyjt", false, "password")]
+    public void DoubleShiftDoesNotRewriteBufferedWordWhenSelectionCannotBeReplaced(
+        string selection, bool rejectsReplacement, string? protection)
+    {
+        var fixture = new Fixture(new ManualClock()) { AutoSwitchEnabled = false, DeniedApps = ["blocked.exe"] };
+        fixture.Coordinator.Start();
+        foreach (char c in "ghbdtn")
+            fixture.Type(c);
+        fixture.Platform.SelectedText = selection;
+        fixture.Platform.RejectSelectionReplacement = rejectsReplacement;
+        fixture.Platform.Next = protection switch
+        {
+            "denied" => Context(executable: "blocked.exe"),
+            "password" => Context(passwordField: true),
+            _ => fixture.Platform.Next
+        };
+
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+
+        Assert.Equal(protection is null ? 1 : 0, fixture.Platform.SelectionReads);
+        Assert.Equal(selection, fixture.Platform.SelectedText);
+        Assert.Empty(fixture.Platform.Applied);
+        Assert.Empty(fixture.Platform.LayoutSwitchRequests);
+        Assert.Equal(0, fixture.Settings.Statistics.OptionSwitchCount);
+    }
+
+    [Fact]
+    public void DoubleShiftDoesNotReadSelectionAfterFocusChangesDuringGestureDispatch()
+    {
+        var fixture = new Fixture(new ManualClock()) { AutoSwitchEnabled = false };
+        fixture.Platform.SelectedText = "cjpdexyjt";
+        fixture.Coordinator.Start();
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Platform.OnContextRead = () => fixture.Platform.OnContextRead =
+            () => fixture.Platform.Next = Context() with { FocusWindow = 0x2000 };
+
+        fixture.Coordinator.OnEvent(ShiftUp());
+
+        Assert.Equal(0, fixture.Platform.SelectionReads);
+        Assert.Equal("cjpdexyjt", fixture.Platform.SelectedText);
+        Assert.Empty(fixture.Platform.Applied);
+        Assert.Equal(0, fixture.Settings.Statistics.OptionSwitchCount);
+    }
+
+    [Theory]
     [InlineData('.', 'ю', false, false, false)]
     [InlineData('/', '.', false, false, false)]
     [InlineData('d', 'в', false, false, false)]
@@ -1671,6 +1752,10 @@ public class SystemInputCoordinatorTests
         public List<string> LayoutSwitchRequests { get; } = [];
 
         public bool SwitchResult { get; set; } = true;
+        public string? SelectedText { get; set; }
+        public string? SelectionTarget { get; private set; }
+        public int SelectionReads { get; private set; }
+        public bool RejectSelectionReplacement { get; set; }
 
         public Action? OnContextRead { get; set; }
 
@@ -1686,6 +1771,19 @@ public class SystemInputCoordinatorTests
         {
             Applied.Add(new AppliedInput(plan, targetLayoutId));
             return true;
+        }
+
+        SelectionConversionResult ISystemInputPlatform.ConvertSelection(ForegroundContext context,
+            string targetLayoutId, Func<string, string?> convert)
+        {
+            SelectionReads++;
+            if (SelectedText is not { } selected)
+                return SelectionConversionResult.NoSelection;
+            if (RejectSelectionReplacement || convert(selected) is not { } replacement)
+                return SelectionConversionResult.NotConverted;
+            SelectedText = replacement;
+            SelectionTarget = targetLayoutId;
+            return SelectionConversionResult.Converted;
         }
 
         public bool TrySwitchLayout(string targetLayoutId)

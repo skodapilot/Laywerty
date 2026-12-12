@@ -48,7 +48,7 @@
   <data name="SingleShiftDescription" xml:space="preserve"><value>Коротко нажмите и отпустите Shift, чтобы сменить раскладку.</value></data>
   <data name="SingleShiftDoubleShiftDescription" xml:space="preserve"><value>Если включено двойное нажатие Shift, переключение ждёт возможного второго нажатия.</value></data>
   <data name="DoubleShift" xml:space="preserve"><value>Двойное нажатие Shift</value></data>
-  <data name="DoubleShiftDescription" xml:space="preserve"><value>Дважды нажмите Shift, чтобы исправить раскладку последнего набранного слова.</value></data>
+  <data name="DoubleShiftDescription" xml:space="preserve"><value>Дважды нажмите Shift, чтобы исправить раскладку выделенного текста или последнего набранного слова.</value></data>
   <data name="SplitShift" xml:space="preserve"><value>Левый Shift + правый Shift</value></data>
   <data name="SplitShiftDescription" xml:space="preserve"><value>Нажмите обе клавиши Shift и отпустите их, чтобы включить или выключить автопереключение.</value></data>
   <data name="Corrections" xml:space="preserve"><value>Исправления</value></data>

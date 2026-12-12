@@ -31,6 +31,7 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
     private const int EditReadOnly = 0x0800;
     private const uint InputLanguageChangeRequest = 0x0050;
     private const uint EditGetSelection = 0x00B0;
+    private const uint EditReplaceSelection = 0x00C2;
     private const uint GetTextLength = 0x000E;
     private const uint AbortIfHung = 0x0002;
 
@@ -128,6 +129,50 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
         return allowed && GetForegroundContext() == context;
     }
 
+    SelectionConversionResult ISystemInputPlatform.ConvertSelection(ForegroundContext context,
+        string targetLayoutId, Func<string, string?> convert)
+    {
+        if (!OperatingSystem.IsWindows() || context.IsPasswordField || context.IsElevated ||
+            context.IsSameProcess || context.ExecutableName is null || GetForegroundContext() != context)
+            return SelectionConversionResult.NotConverted;
+
+        bool nativeEdit = IsStandardEdit(context.FocusWindow);
+        (uint Start, uint End)? nativeSelection = null;
+        if (nativeEdit)
+        {
+            int style = ReadWindowStyle(context.FocusWindow);
+            if (style == 0 || (style & (EditPassword | EditReadOnly)) != 0)
+                return SelectionConversionResult.NotConverted;
+            nativeSelection = ReadEditSelection(context.FocusWindow);
+            if (nativeSelection is not { } range)
+                return SelectionConversionResult.NotConverted;
+            if (range.Start == range.End)
+                return SelectionConversionResult.NoSelection;
+        }
+
+        var result = AccessibilitySelection.Convert(context.ProcessId, convert, replacement =>
+        {
+            var inputs = nativeEdit ? null :
+                BuildInputs(new SystemInputPlan(0, replacement, TrailingSpace: false, SwitchLayout: false));
+            if (!IsWindowUnicode(context.FocusWindow) ||
+                GetForegroundContext() != context || SystemInputHook.HasHeldModifiers())
+                return false;
+            bool replaced = inputs is not null
+                ? SendInputs(inputs)
+                : ReadEditSelection(context.FocusWindow) == nativeSelection &&
+                    ReplaceEditSelection(context.FocusWindow, EditReplaceSelection, 1, replacement,
+                        AbortIfHung, 20, out _) != 0;
+            if (!replaced)
+                return false;
+            if (TryResolveLayoutHandle(targetLayoutId, out nint layout) && GetForegroundContext() == context)
+                PostMessageW(context.FocusWindow, InputLanguageChangeRequest, 0, layout);
+            return true;
+        });
+        return nativeEdit && result is SelectionConversionResult.Unavailable or SelectionConversionResult.NoSelection
+            ? SelectionConversionResult.NotConverted
+            : result;
+    }
+
     /// <inheritdoc />
     public bool TryApplyInput(SystemInputPlan plan, string? targetLayoutId)
     {
@@ -148,6 +193,11 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
                 PostMessageW(focus, InputLanguageChangeRequest, 0, layout);
         }
 
+        return SendInputs(BuildInputs(plan));
+    }
+
+    private static INPUT[] BuildInputs(SystemInputPlan plan)
+    {
         int backspaces = plan.BackspaceCount;
         int characters = plan.Replacement.Length;
         int spaces = plan.TrailingSpace ? 1 : 0;
@@ -170,9 +220,13 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
             inputs[written++] = CharUp(' ');
         }
 
-        uint sent = SendInput((uint)count, inputs, Marshal.SizeOf<INPUT>());
+        return inputs;
+    }
+
+    private static bool SendInputs(INPUT[] inputs)
+    {
         // Частичная или неудачная отправка не повторяется; вызывающая сторона отказывается от слова.
-        return sent == (uint)count;
+        return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>()) == (uint)inputs.Length;
     }
 
     /// <inheritdoc />
@@ -228,18 +282,19 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
         }
     }
 
-    private static bool IsPasswordField(nint focusWindow)
+    private static bool IsPasswordField(nint focusWindow) =>
+        IsStandardEdit(focusWindow) && (ReadWindowStyle(focusWindow) & EditPassword) != 0;
+
+    private static bool IsStandardEdit(nint window)
     {
         var className = new StringBuilder(256);
-        if (GetClassNameW(focusWindow, className, className.Capacity) > 0 &&
-            className.ToString() == "Edit")
-        {
-            int style = ReadWindowStyle(focusWindow);
-            if (style != 0)
-                return (style & EditPassword) != 0;
-        }
-        return false;
+        return RealGetWindowClassW(window, className, (uint)className.Capacity) != 0 && className.ToString() == "Edit";
     }
+
+    private static (uint Start, uint End)? ReadEditSelection(nint window) =>
+        ReadEditSelection(window, EditGetSelection, out uint start, out uint end, AbortIfHung, 20, out _) != 0
+            ? (start, end)
+            : null;
 
     private static nint ReadFocusWindow()
     {
@@ -412,6 +467,21 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern nint SendMessageTimeoutW(nint hWnd, uint msg, nuint wParam, nint lParam,
+        uint flags, uint timeout, out nuint result);
+
+    [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    private static extern uint RealGetWindowClassW(nint hWnd, StringBuilder className, uint capacity);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowUnicode(nint hWnd);
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", ExactSpelling = true)]
+    private static extern nint ReadEditSelection(nint hWnd, uint msg, out uint start, out uint end,
+        uint flags, uint timeout, out nuint result);
+
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    private static extern nint ReplaceEditSelection(nint hWnd, uint msg, nuint undoable, string replacement,
         uint flags, uint timeout, out nuint result);
 
     internal static int ReadWindowStyle(nint window) => GetWindowLongW(window, GwlStyle);

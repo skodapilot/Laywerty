@@ -123,8 +123,7 @@ public sealed class SystemInputCoordinator
     }
 
     /// <summary>
-    /// Обрабатывает преобразованное событие клавиатуры и переводит автомат состояний дальше. Из цели ничего
-    /// не считывается; смена активного окна или неудачная подстановка отбрасывает слово из буфера.
+    /// Обрабатывает событие клавиатуры. Текст из целевого окна считывается только для двойного Shift.
     /// </summary>
     public void OnEvent(SystemInputEvent e)
     {
@@ -142,6 +141,7 @@ public sealed class SystemInputCoordinator
             ResetLearningFeedback();
         if (e.IsPointerAction)
         {
+            gestures.Reset();
             ResetShortContext();
             phraseLanguage = null;
             learningWordStartKnown = false;
@@ -374,20 +374,15 @@ public sealed class SystemInputCoordinator
         settings.IsSplitShiftEnabled);
 
     /// <summary>
-    /// Формирует условия для обработки жеста Shift из текущего состояния отслеживания. Непустой буфер
-    /// даёт синтетический редактируемый контекст; переключение раскладки допускается
-    /// только после сопоставления раскладки отслеживаемого активного окна с активной парой.
+    /// Разрешает двойной Shift и без отслеживаемого слова: выделение проверяется после завершения жеста.
     /// </summary>
     private ShiftGestureContext BuildGestureContext(SwitcherSettings settings)
     {
-        EditContext? editingContext = buffer.Word.Length > 0 && !buffer.Rejected && !buffer.StartUnknown
-            ? new EditContext(
-                tracked is { } t ? $"{t.Window}:{t.ProcessId}:{t.FocusWindow}:{t.LayoutHandle}" : "",
-                revision,
-                IsEditable: tracked is not null,
-                IsProtected: false)
-            : null;
         bool canSwitch = tracked is { } activeContext && EnsurePairResolved(activeContext, settings);
+        EditContext? editingContext = canSwitch && tracked is { } target
+            ? new EditContext($"{target.Window}:{target.ProcessId}:{target.FocusWindow}:{target.LayoutHandle}",
+                revision, IsEditable: true, IsProtected: false)
+            : null;
         return new ShiftGestureContext(editingContext, canSwitch,
             ProfileBlocksHotkeys: false, IsCorrectionPaused: false);
     }
@@ -415,7 +410,12 @@ public sealed class SystemInputCoordinator
 
                 case ShiftGestureAction.ConvertText:
                     ResetShortContext();
-                    if (!AcquireContext(inputs.Settings))
+                    if (tracked is not { } gestureTarget || !AcquireContext(inputs.Settings) ||
+                        tracked is not { } currentTarget || !IsSameIdentity(gestureTarget, currentTarget))
+                        return;
+                    if (HandleSelectionConversion(currentTarget, inputs.Settings))
+                        return;
+                    if (buffer.Word.Length == 0 || buffer.Rejected || buffer.StartUnknown)
                         return;
                     var correction = inputs.Decision.EvaluateManual(
                         buffer.Word, currentLayout!, alternativeLayout!, previousLanguage);
@@ -466,6 +466,28 @@ public sealed class SystemInputCoordinator
                     break;
             }
         }
+    }
+
+    private bool HandleSelectionConversion(ForegroundContext context, SwitcherSettings settings)
+    {
+        string source = currentLayout!.Id!;
+        string target = alternativeLayout!.Id!;
+        var result = platform.ConvertSelection(context, target, text =>
+            LayoutProjection.TryConvertText(source, target, text, out var replacement) && replacement != text
+                ? replacement
+                : null);
+        if (result is SelectionConversionResult.Unavailable or SelectionConversionResult.NoSelection)
+            return false;
+
+        ResetLearningFeedback();
+        Invalidate();
+        previousLanguage = phraseLanguage = null;
+        if (result == SelectionConversionResult.Converted)
+        {
+            settings.Statistics.RecordOptionSwitch();
+            StatisticsChanged?.Invoke(this, EventArgs.Empty);
+        }
+        return true;
     }
 
     /// <summary>Удаляет пару разрешённых раскладок и очищает буфер слов.</summary>
@@ -520,6 +542,7 @@ public sealed class SystemInputCoordinator
             return false;
         }
 
+        tracked = current;
         expectedCorrectionLayoutId = null;
         return true;
     }

@@ -48,7 +48,7 @@
   <data name="SingleShiftDescription" xml:space="preserve"><value>Tap and release Shift to switch the layout.</value></data>
   <data name="SingleShiftDoubleShiftDescription" xml:space="preserve"><value>When Double Shift is enabled, switching waits briefly for a second tap.</value></data>
   <data name="DoubleShift" xml:space="preserve"><value>Double Shift</value></data>
-  <data name="DoubleShiftDescription" xml:space="preserve"><value>Tap Shift twice to correct the layout of the last word typed.</value></data>
+  <data name="DoubleShiftDescription" xml:space="preserve"><value>Tap Shift twice to correct the layout of selected text or the last word typed.</value></data>
   <data name="SplitShift" xml:space="preserve"><value>Left Shift + Right Shift</value></data>
   <data name="SplitShiftDescription" xml:space="preserve"><value>Hold both Shift keys and release them to toggle automatic switching.</value></data>
   <data name="Corrections" xml:space="preserve"><value>Corrections</value></data>

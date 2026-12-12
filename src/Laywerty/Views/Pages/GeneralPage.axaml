@@ -76,7 +76,7 @@
                     <StackPanel Classes="settingText">
                         <TextBlock Classes="settingTitle" Tag="DoubleShift" Text="Double Shift" />
                         <TextBlock Classes="secondary settingDescription" Tag="DoubleShiftDescription"
-                                   Text="Tap Shift twice to correct the layout of the last word typed." />
+                                   Text="Tap Shift twice to correct the layout of selected text or the last word typed." />
                     </StackPanel>
                     <ToggleSwitch Name="DoubleShift" Grid.Column="1" Classes="settingControl" Tag="DoubleShift" />
                 </views:SettingRow>
