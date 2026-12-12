@@ -29,6 +29,26 @@ public class InstantCorrectionTests(ITestOutputHelper output)
         Expect(WithWords(russian: "привет"), input, true);
     }
 
+    [Fact]
+    public void ExactGithubReadingSwitchesDespitePlausibleRussianBigrams()
+    {
+        string russian = string.Join('\n', Enumerable.Range('а', 8).Select(c => $"{(char)c}пшерги"));
+        var analyzer = WithWords("github", russian);
+
+        Expect(analyzer, DetectionFixtures.FromQwerty("githu", Ru, Ru), false, InstantSilenceReason.JunkGate);
+        Expect(analyzer, DetectionFixtures.FromQwerty("github", Ru, Ru), true);
+    }
+
+    [Theory]
+    [InlineData("пшерги")]
+    [InlineData("пшергино")]
+    public void ExactGithubReadingDoesNotOverrideKnownRussianWordOrPrefix(string russian)
+    {
+        var analyzer = WithWords("github", russian);
+
+        Expect(analyzer, DetectionFixtures.FromQwerty("github", Ru, Ru), false, InstantSilenceReason.OwnIsWord);
+    }
+
     [Theory]
     [InlineData("qxat")]
     [InlineData("qxate")]

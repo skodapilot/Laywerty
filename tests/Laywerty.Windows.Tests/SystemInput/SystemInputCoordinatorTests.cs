@@ -951,6 +951,61 @@ public class SystemInputCoordinatorTests
         Assert.Equal(0, fixture.Settings.Statistics.TypoFixCount);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SentencePeriodAfterInstantEnglishWordRestoresRussianLayout(bool smartCase)
+    {
+        var fixture = new Fixture();
+        fixture.Settings.IsSmartCaseEnabled = smartCase;
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Coordinator.Start();
+        TypeWords(fixture, "Слить в ьфшт");
+        var word = Assert.Single(fixture.Platform.Applied);
+        Assert.Equal("main", word.Plan.Replacement);
+        Assert.Equal(LayoutProjection.UsId, word.Target);
+
+        fixture.Platform.Next = Context(layoutHandle: UsHandle);
+        fixture.Type('/');
+        Assert.Single(fixture.Platform.Applied);
+        fixture.Coordinator.OnEvent(Boundary());
+
+        var period = Assert.Single(fixture.Platform.Applied.Skip(1));
+        Assert.Equal("main.", period.Plan.Replacement);
+        Assert.Equal(6, period.Plan.BackspaceCount);
+        Assert.True(period.Plan.TrailingSpace);
+        Assert.Equal(LayoutProjection.RussianId, period.Target);
+
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        TypeWords(fixture, "удалить ");
+        if (smartCase)
+            Assert.Equal("Удалить", Assert.Single(fixture.Platform.Applied.Skip(2)).Plan.Replacement);
+        else
+            Assert.Equal(2, fixture.Platform.Applied.Count);
+    }
+
+    [Theory]
+    [InlineData("Слить в ", "main/ ", false)]
+    [InlineData("Слить в ", "/feature ", true)]
+    [InlineData("", "/ ", true)]
+    public void KeepsSlashWithoutAutomaticSwitchInsideRussianProse(string context, string suffix, bool switched)
+    {
+        var fixture = new Fixture();
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Coordinator.Start();
+        TypeWords(fixture, context);
+        if (switched)
+        {
+            TypeWords(fixture, "ьфшт");
+            Assert.Equal("main", Assert.Single(fixture.Platform.Applied).Plan.Replacement);
+        }
+
+        fixture.Platform.Next = Context(layoutHandle: UsHandle);
+        TypeWords(fixture, suffix);
+
+        Assert.Equal(switched ? 1 : 0, fixture.Platform.Applied.Count);
+    }
+
     [Fact]
     public void OwnInstantLayoutSwitchDoesNotCarryWordIntoAnotherWindow()
     {
@@ -1983,8 +2038,8 @@ public class SystemInputCoordinatorTests
     private sealed class DictionaryFixture : IWordDictionary
     {
         public bool Contains(Language language, string word) =>
-            language == Language.Russian && word is "привет" or "мир" or "можно" or "где" ||
-            language == Language.English && word is "hello" or "wind" or "windows" or "plan" or "f" or "ns" or "vps";
+            language == Language.Russian && word is "привет" or "мир" or "можно" or "где" or "слить" or "удалить" ||
+            language == Language.English && word is "hello" or "wind" or "windows" or "plan" or "main" or "f" or "ns" or "vps";
 
         public bool HasPrefix(Language language, string prefix) =>
             language == Language.Russian && "привет".StartsWith(prefix, StringComparison.Ordinal);

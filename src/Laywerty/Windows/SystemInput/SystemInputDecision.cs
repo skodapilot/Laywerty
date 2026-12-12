@@ -275,6 +275,25 @@ public sealed class SystemInputDecision
         };
     }
 
+    internal CorrectedWord? EvaluateSentencePeriod(string word, string beforeSwitch, LayoutDescriptor current,
+        LayoutDescriptor alternative)
+    {
+        if (current.Language != Language.English || alternative.Language != Language.Russian ||
+            word.Length != beforeSwitch.Length + 1 || !word.EndsWith('/'))
+            return null;
+
+        // После мгновенной смены раскладки клавиша русской точки даёт слеш. Восстанавливаем точку,
+        // если слеш завершил автоматически исправленное слово и после него не продолжили путь.
+        string stem = word[..^1];
+        if (IsExcepted(word) || IsExcepted(stem) || !stem.All(char.IsAsciiLetter) ||
+            !detector.IsDictionaryWord(stem, Language.English) ||
+            !TryResolve(beforeSwitch, alternative, current, out string projected) ||
+            !string.Equals(stem, projected, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return new CorrectedWord(stem + ".", alternative.Id, true, false) { IsStructured = true };
+    }
+
     /// <summary>Токен, который не определяет язык фразы: число или общепринятое латинское обозначение.</summary>
     internal static bool IsShortContextGap(string word) =>
         word.Length is > 0 and <= 16 && word.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or ',' or '-') &&

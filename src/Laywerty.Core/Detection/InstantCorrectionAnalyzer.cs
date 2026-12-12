@@ -61,9 +61,9 @@ public sealed class InstantCorrectionAnalyzer(IWordDictionary dictionary)
 
         bool hasAlternative = LanguageDetector.HasOtherLayout(request);
         var own = CombinedScore(current);
-        // Сокращения могут не иметь гласных или типичных биграмм. Точное совпадение
-        // достаточно только при отсутствии известного слова или префикса в текущей раскладке.
-        if (hasAlternative && CommonAbbreviations.Contains(alternative.Language, alternative.Text))
+        // Точное техническое название надёжнее биграмм, но не известного слова или префикса
+        // в текущей раскладке.
+        if (hasAlternative && IsExactTechnicalReading(alternative))
         {
             if (own.WordLevel > 0 ||
                 LanguageDetector.LearnedHitApplies(current.Text, current.Language, request.LearnedWords))
@@ -107,6 +107,12 @@ public sealed class InstantCorrectionAnalyzer(IWordDictionary dictionary)
 
         return Switch();
     }
+
+    private bool IsExactTechnicalReading(LayoutCandidate candidate) =>
+        CommonAbbreviations.Contains(candidate.Language, candidate.Text) ||
+        (candidate.Language == Language.English &&
+            candidate.Text.Equals("github", StringComparison.OrdinalIgnoreCase) &&
+            dictionary.Contains(Language.English, "github"));
 
     private (int Total, int WordLevel) CombinedScore(LayoutCandidate reading)
     {

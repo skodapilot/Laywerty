@@ -622,7 +622,10 @@ public sealed class SystemInputCoordinator
         }
         bool neutral = (boundary || pendingShortWord is not null) &&
             inputs.Decision.IsNeutralToken(word, currentDescriptor, alternativeDescriptor);
-        CorrectedWord? correction = pendingShortWord is { } pending && wordContinuous && !neutral
+        CorrectedWord? correction = boundary && wordContinuous && buffer.Automatic && phraseLanguage == Language.Russian
+            ? inputs.Decision.EvaluateSentencePeriod(word, buffer.Before, currentDescriptor, alternativeDescriptor)
+            : null;
+        correction ??= pendingShortWord is { } pending && wordContinuous && !neutral
             ? inputs.Decision.EvaluateShortPair(pending, word, currentDescriptor, alternativeDescriptor,
                 boundary, pendingShortSentenceStart, pendingShortGap)
             : null;
