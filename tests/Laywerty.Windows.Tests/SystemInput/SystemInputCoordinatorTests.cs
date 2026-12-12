@@ -76,6 +76,42 @@ public class SystemInputCoordinatorTests
     }
 
     [Theory]
+    [InlineData("osotec yf vps", "на vps")]
+    [InlineData("osotec yf VPS", "на VPS")]
+    [InlineData("osotec gj vpn", "по vpn")]
+    public void PrepositionBeforeKnownAbbreviationCanBeCorrectedInNeutralPhrase(string typed, string replacement)
+    {
+        var fixture = new Fixture();
+        fixture.Coordinator.Start();
+        TypeWords(fixture, typed);
+
+        Assert.Empty(fixture.Platform.Applied);
+        fixture.Coordinator.OnEvent(Boundary());
+
+        var applied = Assert.Single(fixture.Platform.Applied);
+        Assert.Equal(replacement, applied.Plan.Replacement);
+        Assert.Equal(7, applied.Plan.BackspaceCount);
+        Assert.True(applied.Plan.TrailingSpace);
+        Assert.False(applied.Plan.SwitchLayout);
+        Assert.Null(applied.Target);
+    }
+
+    [Theory]
+    [InlineData("hello osotec yf vps ")]
+    [InlineData("osotec vs vps ")]
+    [InlineData("osotec on vps ")]
+    [InlineData("osotec yf qzprobe ")]
+    public void ShortWordBeforeLatinTermPreservesEnglishAndAmbiguousInput(string typed)
+    {
+        var fixture = new Fixture();
+        fixture.Coordinator.Start();
+
+        TypeWords(fixture, typed);
+
+        Assert.Empty(fixture.Platform.Applied);
+    }
+
+    [Theory]
     [InlineData("b vcds ")]
     [InlineData("hello b vcds ")]
     [InlineData("привет. b vcds ")]
@@ -1131,6 +1167,119 @@ public class SystemInputCoordinatorTests
     }
 
     [Theory]
+    [InlineData(120, 0, true)]
+    [InlineData(720, 750, false)]
+    public void DoubleShiftUsesHookTimingEvenWhenTheWorkerFallsBehind(int secondRelease,
+        int firstProcessingDelay, bool converts)
+    {
+        var clock = new ManualClock();
+        var fixture = new Fixture(clock) { AutoSwitchEnabled = false, SingleShiftEnabled = false };
+        fixture.Platform.SelectedText = "cjpdexyjt";
+        fixture.Coordinator.Start();
+
+        clock.Advance(TimeSpan.FromMilliseconds(firstProcessingDelay));
+        fixture.Coordinator.OnEvent(ShiftDown() with { HookTimestamp = 0 });
+        clock.Advance(TimeSpan.FromMilliseconds(20));
+        fixture.Coordinator.OnEvent(ShiftUp() with { HookTimestamp = TimeSpan.FromMilliseconds(20).Ticks });
+        clock.Advance(TimeSpan.FromMilliseconds(750 - firstProcessingDelay));
+        fixture.Coordinator.OnEvent(ShiftDown() with { HookTimestamp = TimeSpan.FromMilliseconds(secondRelease - 20).Ticks });
+        fixture.Coordinator.OnEvent(ShiftUp() with { HookTimestamp = TimeSpan.FromMilliseconds(secondRelease).Ticks });
+
+        Assert.Equal(converts ? "созвучное" : "cjpdexyjt", fixture.Platform.SelectedText);
+        Assert.Empty(fixture.Platform.LayoutSwitchRequests);
+    }
+
+    [Fact]
+    public void DoubleShiftDoesNotConvertInTheFieldFocusedAfterTheEventsWereQueued()
+    {
+        var fixture = new Fixture(new ManualClock()) { AutoSwitchEnabled = false };
+        fixture.Platform.Next = Context() with { FocusWindow = 0x2000 };
+        fixture.Platform.SelectedText = "cjpdexyjt";
+        fixture.Coordinator.Start();
+        var originalFocus = ((nint)0x1000, (nint)0x1000);
+
+        fixture.Coordinator.OnEvent(ShiftDown() with { HookShiftTarget = originalFocus });
+        fixture.Coordinator.OnEvent(ShiftUp() with { HookShiftTarget = originalFocus });
+        fixture.Coordinator.OnEvent(ShiftDown() with { HookShiftTarget = originalFocus });
+        fixture.Coordinator.OnEvent(ShiftUp() with { HookShiftTarget = originalFocus });
+
+        Assert.Equal("cjpdexyjt", fixture.Platform.SelectedText);
+        Assert.Equal(0, fixture.Platform.SelectionReads);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DoubleShiftDoesNotReplaceTextAfterNewerInputArrives(bool selection)
+    {
+        var fixture = new Fixture(new ManualClock()) { AutoSwitchEnabled = false };
+        bool newerInput = false;
+        fixture.Coordinator.HasNewerInput = _ => newerInput;
+        fixture.Coordinator.Start();
+        foreach (char c in "ghbdtn")
+            fixture.Type(c);
+        fixture.Platform.SelectedText = selection ? "cjpdexyjt" : null;
+        fixture.Platform.OnSelectionRead = () => newerInput = true;
+
+        fixture.Coordinator.OnEvent(ShiftDown() with { HookTimestamp = 0 });
+        fixture.Coordinator.OnEvent(ShiftUp() with { HookTimestamp = 0 });
+        fixture.Coordinator.OnEvent(ShiftDown() with { HookTimestamp = 0 });
+        fixture.Coordinator.OnEvent(ShiftUp() with { HookTimestamp = 0 });
+
+        Assert.Equal(selection ? "cjpdexyjt" : null, fixture.Platform.SelectedText);
+        Assert.Empty(fixture.Platform.Applied);
+        Assert.Equal(0, fixture.Settings.Statistics.OptionSwitchCount);
+    }
+
+    [Fact]
+    public void DoubleShiftCanRetryBufferedWordAfterUncertainSelection()
+    {
+        var fixture = new Fixture(new ManualClock()) { AutoSwitchEnabled = false };
+        fixture.Coordinator.Start();
+        foreach (char c in "ghbdtn")
+            fixture.Type(c);
+        fixture.Platform.SelectionUncertain = true;
+
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+
+        Assert.Empty(fixture.Platform.Applied);
+        Assert.Equal("ghbdtn", fixture.Coordinator.Buffer.Word);
+
+        fixture.Platform.SelectionUncertain = false;
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+
+        Assert.Equal("привет", Assert.Single(fixture.Platform.Applied).Plan.Replacement);
+    }
+
+    [Fact]
+    public void DoubleShiftConvertsSelectionWithoutGuessingAmbiguousPunctuation()
+    {
+        var fixture = new Fixture(new ManualClock()) { AutoSwitchEnabled = false };
+        fixture.LayoutPlatform.Installed = [new(103, 0x0809,
+            "`1234567890-=qwertyuiop[]asdfghjkl;'#zxcvbnm,./\\ ",
+            "¬!\"£$%^&*()_+QWERTYUIOP{}ASDFGHJKL:@~ZXCVBNM<>?| ",
+            "`1234567890-=QWERTYUIOP[]ASDFGHJKL;'#ZXCVBNM,./\\ ",
+            "¬!\"£$%^&*()_+qwertyuiop{}asdfghjkl:@~zxcvbnm<>?| "), Russian(RussianHandle)];
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Platform.SelectedText = "привет / мир";
+        fixture.Coordinator.Start();
+
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+
+        Assert.Equal("ghbdtn / vbh", fixture.Platform.SelectedText);
+        Assert.Equal(LayoutProjection.UkId, fixture.Platform.SelectionTarget);
+    }
+
+    [Theory]
     [InlineData("cjpdexyjt", "созвучное", false, false)]
     [InlineData("ghbdtn vbh", "привет мир", false, true)]
     [InlineData("созвучное", "cjpdexyjt", true, true)]
@@ -1756,6 +1905,8 @@ public class SystemInputCoordinatorTests
         public string? SelectionTarget { get; private set; }
         public int SelectionReads { get; private set; }
         public bool RejectSelectionReplacement { get; set; }
+        public bool SelectionUncertain { get; set; }
+        public Action? OnSelectionRead { get; set; }
 
         public Action? OnContextRead { get; set; }
 
@@ -1774,12 +1925,15 @@ public class SystemInputCoordinatorTests
         }
 
         SelectionConversionResult ISystemInputPlatform.ConvertSelection(ForegroundContext context,
-            string targetLayoutId, Func<string, string?> convert)
+            string targetLayoutId, Func<string, string?> convert, Func<bool> canApply)
         {
             SelectionReads++;
+            OnSelectionRead?.Invoke();
+            if (SelectionUncertain)
+                return SelectionConversionResult.SelectionUncertain;
             if (SelectedText is not { } selected)
                 return SelectionConversionResult.NoSelection;
-            if (RejectSelectionReplacement || convert(selected) is not { } replacement)
+            if (RejectSelectionReplacement || convert(selected) is not { } replacement || !canApply())
                 return SelectionConversionResult.NotConverted;
             SelectedText = replacement;
             SelectionTarget = targetLayoutId;
@@ -1830,7 +1984,7 @@ public class SystemInputCoordinatorTests
     {
         public bool Contains(Language language, string word) =>
             language == Language.Russian && word is "привет" or "мир" or "можно" or "где" ||
-            language == Language.English && word is "hello" or "wind" or "windows" or "plan" or "f" or "ns";
+            language == Language.English && word is "hello" or "wind" or "windows" or "plan" or "f" or "ns" or "vps";
 
         public bool HasPrefix(Language language, string prefix) =>
             language == Language.Russian && "привет".StartsWith(prefix, StringComparison.Ordinal);

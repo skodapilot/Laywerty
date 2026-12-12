@@ -18,7 +18,7 @@ public interface ISystemInputPlatform
 
     /// <summary>Преобразует подтверждённое выделение в том же поле без буфера обмена.</summary>
     internal SelectionConversionResult ConvertSelection(ForegroundContext context, string targetLayoutId,
-        Func<string, string?> convert) => SelectionConversionResult.Unavailable;
+        Func<string, string?> convert, Func<bool> canApply) => SelectionConversionResult.Unavailable;
 
     /// <summary>
     /// Применяет синтезированные нажатия клавиш, описанные <paramref name="plan"/>, переключаясь на
@@ -26,6 +26,9 @@ public interface ISystemInputPlatform
     /// событие было успешно отправлено.
     /// </summary>
     bool TryApplyInput(SystemInputPlan plan, string? targetLayoutId);
+
+    internal bool TryApplyManualInput(ForegroundContext context, SystemInputPlan plan, string? targetLayoutId,
+        Func<bool> canApply) => canApply() && TryApplyInput(plan, targetLayoutId);
 
     // Переключение только по раскладке: разрешите ID раскладки в установленный HKL и запросите его на потоке
     // активного окна. True только если переключение было успешно запрошено.
@@ -37,7 +40,9 @@ internal enum SelectionConversionResult
     // Провайдер не поддерживает чтение выделения. Допустимо обычное исправление отслеживаемого слова.
     Unavailable,
     NoSelection,
-    // Выделение есть или его состояние не удалось подтвердить. Буферное исправление недопустимо.
+    // Проверка выделения прервалась до подстановки. Можно повторить жест с тем же буфером.
+    SelectionUncertain,
+    // Продолжение по буферу небезопасно: выделение существует, цель изменилась или отправка не удалась.
     NotConverted,
     Converted
 }

@@ -131,7 +131,7 @@ internal sealed class HostSession
     {
         try
         {
-            var platform = new NativeSystemInputPlatform();
+            var platform = new NativeSystemInputPlatform(Layouts);
             var hook = systemHook = new SystemInputHook(platform);
             SystemInputCoordinator coordinator;
             lock (systemInputSnapshotGate)
@@ -158,7 +158,14 @@ internal sealed class HostSession
                 FullMode = BoundedChannelFullMode.DropOldest,
                 AllowSynchronousContinuations = false
             });
-            Action<SystemInputEvent> sink = e => channel.Writer.TryWrite(e);
+            long lastInputTimestamp = 0;
+            coordinator.HasNewerInput = timestamp => Volatile.Read(ref lastInputTimestamp) > timestamp;
+            Action<SystemInputEvent> sink = e =>
+            {
+                if (!e.IsInjected)
+                    Volatile.Write(ref lastInputTimestamp, e.HookTimestamp ?? TimeProvider.System.GetTimestamp());
+                channel.Writer.TryWrite(e);
+            };
             systemInputSink = sink;
             hook.EventRaised += sink;
 
@@ -245,8 +252,10 @@ internal sealed class HostSession
                 }
                 catch (OperationCanceledException) when (!token.IsCancellationRequested)
                 {
-                    // Тайм-аут простоя (не завершение работы): продвинуть ожидающий жест.
-                    coordinator.AdvanceGestures();
+                    // Событие, пришедшее одновременно с тайм-аутом, обрабатывается раньше одиночного Shift.
+                    long idleAt = TimeProvider.System.GetTimestamp();
+                    if (!channel.Reader.TryPeek(out _))
+                        coordinator.AdvanceGestures(idleAt);
                 }
             }
         }

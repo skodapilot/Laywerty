@@ -67,6 +67,9 @@ public sealed class WindowsLayoutService(IWindowsLayoutPlatform platform)
         return ReadLayouts()?.SingleOrDefault(entry => entry.Handle == handle)?.Descriptor;
     }
 
+    internal nint? ResolveInstalledHandle(string layoutId) =>
+        ReadLayouts()?.SingleOrDefault(entry => entry.Descriptor.Id == layoutId)?.Handle;
+
     /// <summary>
     /// Разрешает единственную поддерживаемую раскладку каждого языка автоматически, а при наличии
     /// нескольких вариантов использует сохранённый выбор. Настройки не изменяются.

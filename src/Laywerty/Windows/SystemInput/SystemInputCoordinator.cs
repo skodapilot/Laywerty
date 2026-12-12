@@ -94,6 +94,7 @@ public sealed class SystemInputCoordinator
     public event EventHandler? StatisticsChanged;
 
     internal Func<BackgroundLearningFeedback, bool>? LearningSink { get; set; }
+    internal Func<long, bool>? HasNewerInput { get; set; }
 
     /// <summary>
     /// Буфер текущего слова, управляемый координатором.
@@ -160,16 +161,18 @@ public sealed class SystemInputCoordinator
         // проверяется идентификатор, чтобы нажатие из одного окна не стало частью ожидающего двойного нажатия
         // другого окна. (Буквенные события KeyPressed исключены: обработка слова уже проверяет контекст через
         // AcquireContext.)
-        if (e.VirtualKey is 0xA0 or 0xA1)
-            ResetStaleGestures(inputs.Settings);
+        bool shiftKey = e.VirtualKey is 0xA0 or 0xA1;
+        if (shiftKey && !RefreshGestureTarget(inputs.Settings, e.HookShiftTarget))
+            return;
 
         var gesture = gestureClassifier.Classify(e);
         if (gesture is not null)
-            DispatchGestures(gestures.Process(gesture.Value, Elapsed,
-                BuildGestureOptions(inputs.Settings), BuildGestureContext(inputs.Settings)), inputs);
+            DispatchGestures(gestures.Process(gesture.Value,
+                e.HookTimestamp is { } timestamp ? clock.GetElapsedTime(clockOrigin, timestamp) : Elapsed,
+                BuildGestureOptions(inputs.Settings), BuildGestureContext(inputs.Settings)), inputs, e.HookTimestamp);
 
         // Клавиши Shift — это только жесты: их собственное нажатие не должно отклонять буфер слова.
-        if (e.VirtualKey is 0xA0 or 0xA1)
+        if (shiftKey)
             return;
 
         switch (classifier.Classify(e, inputs.Settings.IsStructuredCorrectionEnabled &&
@@ -296,17 +299,20 @@ public sealed class SystemInputCoordinator
     /// единичный переход по двойному нажатию после того, как окно двойного тапа истекло без последующего.
     /// Вызывается хостом при работе с каналом событий, когда он простаивает дольше времени ожидания.
     /// </summary>
-    public void AdvanceGestures()
+    public void AdvanceGestures() => AdvanceGestures(clock.GetTimestamp());
+
+    internal void AdvanceGestures(long timestamp)
     {
         if (!active)
             return;
         var inputs = snapshot;
         ObserveLearningConsent();
-        if (pendingLearning is { } pending && Elapsed - pending.At > TimeSpan.FromSeconds(15))
+        var now = clock.GetElapsedTime(clockOrigin, timestamp);
+        if (pendingLearning is { } pending && now - pending.At > TimeSpan.FromSeconds(15))
             ResetLearningFeedback();
-        ResetStaleGestures(inputs.Settings);
-        DispatchGestures(gestures.AdvanceTime(Elapsed,
-            BuildGestureOptions(inputs.Settings), BuildGestureContext(inputs.Settings)), inputs);
+        if (RefreshGestureTarget(inputs.Settings) && gestures.PendingTapDeadline <= now)
+            DispatchGestures(gestures.AdvanceTime(now,
+                BuildGestureOptions(inputs.Settings), BuildGestureContext(inputs.Settings)), inputs);
     }
 
     /// <summary>
@@ -314,7 +320,8 @@ public sealed class SystemInputCoordinator
     /// либо его больше нельзя определить. Это исключает обработку жеста из одного окна в другом. Аналог
     /// сброса при изменении идентификатора в <see cref="AcquireContext"/> для обработчика таймера.
     /// </summary>
-    private void ResetStaleGestures(SwitcherSettings settings)
+    private bool RefreshGestureTarget(SwitcherSettings settings,
+        (nint Window, nint FocusWindow)? observedTarget = null)
     {
         if (platform.GetForegroundContext() is not { } current)
         {
@@ -323,13 +330,15 @@ public sealed class SystemInputCoordinator
             learningWordStartKnown = false;
             expectedCorrectionLayoutId = null;
             gestures.Reset();
-            return;
+            return false;
         }
 
-        if (tracked is { } prior && IsSameIdentity(prior, current))
-            return;
-
-        AdoptContext(current, settings);
+        if (tracked is not { } prior || !IsSameIdentity(prior, current))
+            AdoptContext(current, settings);
+        if (observedTarget is null || observedTarget.Value == (current.Window, current.FocusWindow))
+            return true;
+        gestures.Reset();
+        return false;
     }
 
     /// <summary>
@@ -388,7 +397,8 @@ public sealed class SystemInputCoordinator
     }
 
     /// <summary>Выполняет действия, определенные машиной состояний жестов Shift.</summary>
-    private void DispatchGestures(ImmutableArray<ShiftGestureAction> actions, SystemInputSnapshot inputs)
+    private void DispatchGestures(ImmutableArray<ShiftGestureAction> actions, SystemInputSnapshot inputs,
+        long? hookTimestamp = null)
     {
         foreach (var action in actions)
         {
@@ -409,11 +419,13 @@ public sealed class SystemInputCoordinator
                     break;
 
                 case ShiftGestureAction.ConvertText:
+                {
+                    bool CanApply() => hookTimestamp is not { } timestamp || HasNewerInput?.Invoke(timestamp) != true;
                     ResetShortContext();
-                    if (tracked is not { } gestureTarget || !AcquireContext(inputs.Settings) ||
+                    if (!CanApply() || tracked is not { } gestureTarget || !AcquireContext(inputs.Settings) ||
                         tracked is not { } currentTarget || !IsSameIdentity(gestureTarget, currentTarget))
                         return;
-                    if (HandleSelectionConversion(currentTarget, inputs.Settings))
+                    if (HandleSelectionConversion(currentTarget, inputs.Settings, CanApply))
                         return;
                     if (buffer.Word.Length == 0 || buffer.Rejected || buffer.StartUnknown)
                         return;
@@ -427,7 +439,8 @@ public sealed class SystemInputCoordinator
                         !IsSameIdentity(manualTarget, verifiedManual) || IsDeclined(verifiedManual, inputs.Settings))
                         return;
                     var plan = SystemInputPlan.For(buffer.Word, prefixLength: 0, buffer.AfterSpace, manual);
-                    if (platform.TryApplyInput(plan, manual.SwitchLayout ? manual.TargetLayoutId : null))
+                    if (platform.TryApplyManualInput(verifiedManual, plan,
+                        manual.SwitchLayout ? manual.TargetLayoutId : null, CanApply))
                     {
                         if (learnManual && currentLayout!.Language is { } source &&
                             alternativeLayout!.Language is { } target)
@@ -454,6 +467,7 @@ public sealed class SystemInputCoordinator
                     else
                         ResetLearningFeedback();
                     break;
+                }
 
                 case ShiftGestureAction.ToggleAutoSwitch:
                     if (!AcquireContext(inputs.Settings))
@@ -468,16 +482,16 @@ public sealed class SystemInputCoordinator
         }
     }
 
-    private bool HandleSelectionConversion(ForegroundContext context, SwitcherSettings settings)
+    private bool HandleSelectionConversion(ForegroundContext context, SwitcherSettings settings, Func<bool> canApply)
     {
         string source = currentLayout!.Id!;
         string target = alternativeLayout!.Id!;
-        var result = platform.ConvertSelection(context, target, text =>
-            LayoutProjection.TryConvertText(source, target, text, out var replacement) && replacement != text
-                ? replacement
-                : null);
+        var result = platform.ConvertSelection(context, target,
+            text => LayoutProjection.ConvertSelection(source, target, text), canApply);
         if (result is SelectionConversionResult.Unavailable or SelectionConversionResult.NoSelection)
             return false;
+        if (result == SelectionConversionResult.SelectionUncertain)
+            return true;
 
         ResetLearningFeedback();
         Invalidate();
@@ -617,10 +631,9 @@ public sealed class SystemInputCoordinator
                 capitalizeSentenceStart, previousWordEvidence)
             : inputs.Decision.EvaluateInstant(buffer.Word, currentDescriptor, alternativeDescriptor, previousLanguage,
                 buffer.Word.Length, capitalizeSentenceStart);
-        if (correction is null && boundary && pendingShortWord is { } beforeTerm && wordContinuous &&
-            phraseLanguage is { } phrase && phrase == alternativeDescriptor.Language)
+        if (correction is null && boundary && pendingShortWord is { } beforeTerm && wordContinuous)
             correction = inputs.Decision.EvaluateShortBeforeTerm(beforeTerm, pendingShortGap, word,
-                currentDescriptor, alternativeDescriptor, pendingShortSentenceStart);
+                currentDescriptor, alternativeDescriptor, phraseLanguage, pendingShortSentenceStart);
 
         if (correction is not { } corrected)
         {

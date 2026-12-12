@@ -36,6 +36,11 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
     private const uint AbortIfHung = 0x0002;
 
     private static readonly nuint OwnInput = unchecked((nuint)OwnInputMarker);
+    private readonly WindowsLayoutService layouts;
+
+    public NativeSystemInputPlatform() : this(new WindowsLayoutService()) { }
+
+    internal NativeSystemInputPlatform(WindowsLayoutService layouts) => this.layouts = layouts;
 
     /// <inheritdoc />
     public ForegroundContext? GetForegroundContext()
@@ -130,7 +135,7 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
     }
 
     SelectionConversionResult ISystemInputPlatform.ConvertSelection(ForegroundContext context,
-        string targetLayoutId, Func<string, string?> convert)
+        string targetLayoutId, Func<string, string?> convert, Func<bool> canApply)
     {
         if (!OperatingSystem.IsWindows() || context.IsPasswordField || context.IsElevated ||
             context.IsSameProcess || context.ExecutableName is null || GetForegroundContext() != context)
@@ -145,7 +150,7 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
                 return SelectionConversionResult.NotConverted;
             nativeSelection = ReadEditSelection(context.FocusWindow);
             if (nativeSelection is not { } range)
-                return SelectionConversionResult.NotConverted;
+                return SelectionConversionResult.SelectionUncertain;
             if (range.Start == range.End)
                 return SelectionConversionResult.NoSelection;
         }
@@ -155,16 +160,18 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
             var inputs = nativeEdit ? null :
                 BuildInputs(new SystemInputPlan(0, replacement, TrailingSpace: false, SwitchLayout: false));
             if (!IsWindowUnicode(context.FocusWindow) ||
-                GetForegroundContext() != context || SystemInputHook.HasHeldModifiers())
+                GetForegroundContext() != context || SystemInputHook.HasHeldModifiers() || !canApply())
                 return false;
             bool replaced = inputs is not null
                 ? SendInputs(inputs)
                 : ReadEditSelection(context.FocusWindow) == nativeSelection &&
+                    canApply() &&
                     ReplaceEditSelection(context.FocusWindow, EditReplaceSelection, 1, replacement,
                         AbortIfHung, 20, out _) != 0;
             if (!replaced)
                 return false;
-            if (TryResolveLayoutHandle(targetLayoutId, out nint layout) && GetForegroundContext() == context)
+            if (layouts.ResolveInstalledHandle(targetLayoutId) is { } layout &&
+                GetForegroundContext() == context && canApply())
                 PostMessageW(context.FocusWindow, InputLanguageChangeRequest, 0, layout);
             return true;
         });
@@ -174,26 +181,33 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
     }
 
     /// <inheritdoc />
-    public bool TryApplyInput(SystemInputPlan plan, string? targetLayoutId)
+    public bool TryApplyInput(SystemInputPlan plan, string? targetLayoutId) =>
+        TryApplyInput(plan, targetLayoutId, null, null);
+
+    bool ISystemInputPlatform.TryApplyManualInput(ForegroundContext context, SystemInputPlan plan, string? targetLayoutId,
+        Func<bool> canApply) => TryApplyInput(plan, targetLayoutId, context, canApply);
+
+    private bool TryApplyInput(SystemInputPlan plan, string? targetLayoutId, ForegroundContext? expectedContext,
+        Func<bool>? canApply)
     {
         if (!OperatingSystem.IsWindows())
             return false;
 
-        // Переключатель — по возможности: если не удаётся разрешить целевую раскладку
-        // (функция TryResolveLayoutHandle завершается ошибкой) или сообщение WM_INPUTLANGCHANGEREQUEST
-        // отбрасывается целевой окном, текст всё равно инъецируется, но раскладка не меняется —
-        // "частичная коррекция". Это допустимо для фонового пути коррекции.
-        if (plan.SwitchLayout && targetLayoutId is not null &&
-            TryResolveLayoutHandle(targetLayoutId, out nint layout))
-        {
-            // По возможности отправляем запрос смены раскладки активного окна; последующая подстановка
-            // Unicode не зависит от раскладки.
-            nint focus = ReadFocusWindow();
-            if (focus != 0)
-                PostMessageW(focus, InputLanguageChangeRequest, 0, layout);
-        }
+        var target = ObserveForegroundFocus();
+        if (target.FocusWindow == 0)
+            return false;
+        var inputs = BuildInputs(plan);
+        nint? layout = plan.SwitchLayout && targetLayoutId is not null
+            ? layouts.ResolveInstalledHandle(targetLayoutId)
+            : null;
+        if (ObserveForegroundFocus() != target ||
+            (expectedContext is { } context && GetForegroundContext() != context) || canApply?.Invoke() == false)
+            return false;
 
-        return SendInputs(BuildInputs(plan));
+        // Подстановка Unicode не зависит от обработки запроса смены раскладки редактором.
+        if (layout is { } handle)
+            PostMessageW(target.FocusWindow, InputLanguageChangeRequest, 0, handle);
+        return SendInputs(inputs);
     }
 
     private static INPUT[] BuildInputs(SystemInputPlan plan)
@@ -232,13 +246,11 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
     /// <inheritdoc />
     public bool TrySwitchLayout(string targetLayoutId)
     {
-        if (!OperatingSystem.IsWindows() ||
-            !TryResolveLayoutHandle(targetLayoutId, out nint layout))
+        if (!OperatingSystem.IsWindows())
             return false;
-        nint focus = ReadFocusWindow();
-        if (focus == 0)
-            return false;
-        return PostMessageW(focus, InputLanguageChangeRequest, 0, layout);
+        var target = ObserveForegroundFocus();
+        return target.FocusWindow != 0 && layouts.ResolveInstalledHandle(targetLayoutId) is { } layout &&
+            ObserveForegroundFocus() == target && PostMessageW(target.FocusWindow, InputLanguageChangeRequest, 0, layout);
     }
 
     /// <summary>Идентификатор приложения процесса или null, если сведения о процессе недоступны.</summary>
@@ -296,13 +308,13 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
             ? (start, end)
             : null;
 
-    private static nint ReadFocusWindow()
+    internal static (nint Window, nint FocusWindow) ObserveForegroundFocus()
     {
         nint window = GetForegroundWindow();
         if (window == 0)
-            return 0;
+            return default;
         uint threadId = GetWindowThreadProcessId(window, out _);
-        return FocusOf(threadId, window);
+        return threadId == 0 ? default : (window, FocusOf(threadId, window));
     }
 
     private static nint FocusOf(uint threadId, nint fallback)
@@ -311,36 +323,6 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
         if (!GetGUIThreadInfo(idThread: threadId, ref info))
             return fallback;
         return info.hwndFocus != 0 ? info.hwndFocus : fallback;
-    }
-
-    private static bool TryResolveLayoutHandle(string targetLayoutId, out nint handle)
-    {
-        handle = 0;
-        ushort languageId = targetLayoutId switch
-        {
-            LayoutProjection.UsId => 0x0409,
-            LayoutProjection.UkId => 0x0809,
-            LayoutProjection.RussianId => 0x0419,
-            _ => 0
-        };
-        if (languageId == 0)
-            return false;
-
-        int count = GetKeyboardLayoutList(0, null);
-        if (count <= 0)
-            return false;
-        var handles = new nint[count];
-        if (GetKeyboardLayoutList(count, handles) != count)
-            return false;
-        foreach (nint installed in handles)
-        {
-            if (unchecked((ushort)installed) == languageId)
-            {
-                handle = installed;
-                return true;
-            }
-        }
-        return false;
     }
 
     // INPUT занимает 40 байт в 64-битном процессе и 28 байт в 32-битном.
@@ -503,9 +485,6 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
 
     [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
     private static extern uint SendInput(uint cInputs, [In] INPUT[] pInputs, int cbSize);
-
-    [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
-    private static extern int GetKeyboardLayoutList(int count, [Out] nint[]? handles);
 
     [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

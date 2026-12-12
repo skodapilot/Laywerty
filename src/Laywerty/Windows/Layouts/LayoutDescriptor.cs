@@ -78,6 +78,15 @@ public static class LayoutProjection
     /// чтениями приводит к неудаче всего преобразования.
     /// </summary>
     public static bool TryConvertText(string sourceId, string targetId, string text,
+        [NotNullWhen(true)] out string? converted) =>
+        TryConvertText(sourceId, targetId, text, keepAmbiguousCharacters: false, out converted);
+
+    internal static string? ConvertSelection(string sourceId, string targetId, string text) =>
+        TryConvertText(sourceId, targetId, text, keepAmbiguousCharacters: true, out var converted) && converted != text
+            ? converted
+            : null;
+
+    private static bool TryConvertText(string sourceId, string targetId, string text, bool keepAmbiguousCharacters,
         [NotNullWhen(true)] out string? converted)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -93,12 +102,14 @@ public static class LayoutProjection
             char? reading = null;
             for (int key = 0; key < source.Unshifted.Length; key++)
             {
-                if (source.Unshifted[key] == text[index] &&
-                    !TryMergeReading(ref reading, target.Unshifted[key]))
+                bool ambiguous = source.Unshifted[key] == text[index] && !TryMergeReading(ref reading, target.Unshifted[key]) ||
+                    source.Shifted[key] == text[index] && !TryMergeReading(ref reading, target.Shifted[key]);
+                if (!ambiguous)
+                    continue;
+                if (!keepAmbiguousCharacters)
                     return false;
-                if (source.Shifted[key] == text[index] &&
-                    !TryMergeReading(ref reading, target.Shifted[key]))
-                    return false;
+                reading = null;
+                break;
             }
             result[index] = reading ?? text[index];
         }

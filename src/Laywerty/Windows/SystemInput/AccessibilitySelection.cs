@@ -39,7 +39,9 @@ internal static class AccessibilitySelection
                 return SelectionConversionResult.Unavailable;
 
             var selection = Own(pattern.GetSelection());
-            if (selection is null || selection.Length > 1)
+            if (selection is null)
+                return SelectionConversionResult.SelectionUncertain;
+            if (selection.Length > 1)
                 return SelectionConversionResult.NotConverted;
             if (selection.Length == 0)
                 return SelectionConversionResult.NoSelection;
@@ -82,7 +84,7 @@ internal static class AccessibilitySelection
         }
         catch (COMException)
         {
-            return SelectionConversionResult.NotConverted;
+            return SelectionConversionResult.SelectionUncertain;
         }
         finally
         {

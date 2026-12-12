@@ -28,4 +28,7 @@ public readonly record struct SystemInputEvent(
 
     /// <summary>Действие мышью, способное изменить позицию ввода; координаты не передаются.</summary>
     public bool IsPointerAction { get; init; }
+
+    internal long? HookTimestamp { get; init; }
+    internal (nint Window, nint FocusWindow)? HookShiftTarget { get; init; }
 }

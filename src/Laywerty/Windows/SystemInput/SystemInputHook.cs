@@ -174,7 +174,7 @@ public sealed class SystemInputHook : IDisposable
                     int virtualKey = unchecked((int)data.vkCode);
                     bool ownCorrection = data.dwExtraInfo == (nuint)NativeSystemInputPlatform.OwnInputMarker;
                     bool injected = ownCorrection || (data.flags & LlkhfInjected) != 0;
-                    UpdateKey(virtualKey, down, data.scanCode, injected, ownCorrection);
+                    UpdateKey(virtualKey, down, data.scanCode, injected, ownCorrection, TimeProvider.System.GetTimestamp());
                 }
             }
         }
@@ -201,8 +201,12 @@ public sealed class SystemInputHook : IDisposable
         return CallNextHookEx(mouseHook, nCode, wParam, lParam);
     }
 
-    private void UpdateKey(int virtualKey, bool down, uint scanCode, bool injected, bool ownCorrection)
+    private void UpdateKey(int virtualKey, bool down, uint scanCode, bool injected, bool ownCorrection, long timestamp)
     {
+        bool shiftKey = virtualKey is VirtualKeyLeftShift or VirtualKeyRightShift;
+        var shiftTarget = shiftKey && !injected ? NativeSystemInputPlatform.ObserveForegroundFocus() :
+            ((nint Window, nint FocusWindow)?)null;
+
         switch (virtualKey)
         {
             case VirtualKeyShift:
@@ -241,7 +245,7 @@ public sealed class SystemInputHook : IDisposable
 
         if (!down)
         {
-            if (virtualKey is VirtualKeyLeftShift or VirtualKeyRightShift)
+            if (shiftKey)
             {
                 EventRaised?.Invoke(new SystemInputEvent(
                     VirtualKey: virtualKey,
@@ -256,7 +260,12 @@ public sealed class SystemInputHook : IDisposable
                     Space: false,
                     Enter: false,
                     Tab: false,
-                    Text: null) { IsOwnCorrection = ownCorrection });
+                    Text: null)
+                {
+                    IsOwnCorrection = ownCorrection,
+                    HookTimestamp = timestamp,
+                    HookShiftTarget = shiftTarget
+                });
             }
             return;
         }
@@ -275,7 +284,12 @@ public sealed class SystemInputHook : IDisposable
             Space: virtualKey == VirtualKeySpace,
             Enter: virtualKey == VirtualKeyReturn,
             Tab: virtualKey == VirtualKeyTab,
-            Text: text) { IsOwnCorrection = ownCorrection };
+            Text: text)
+        {
+            IsOwnCorrection = ownCorrection,
+            HookTimestamp = timestamp,
+            HookShiftTarget = shiftTarget
+        };
         EventRaised?.Invoke(observation);
     }
 

@@ -42,6 +42,25 @@ public class WindowsLayoutTests
     }
 
     [Fact]
+    public void BackgroundLayoutRequestSkipsAnUnsupportedLayoutWithTheSameLanguageId()
+    {
+        var platform = new FakePlatform
+        {
+            Installed = [Us(101) with { Unshifted = null }, Us(102), Russian(103)]
+        };
+        var service = new WindowsLayoutService(platform);
+
+        Assert.Equal((nint)102, service.ResolveInstalledHandle(LayoutProjection.UsId));
+
+        platform.Installed = [Us(101) with { Unshifted = null }, Russian(103)];
+        Assert.Null(service.ResolveInstalledHandle(LayoutProjection.UsId));
+
+        platform.Installed = [Us(101), Us(102), Russian(103)];
+        Assert.Null(service.ResolveInstalledHandle(LayoutProjection.UsId));
+        Assert.Empty(platform.Activations);
+    }
+
+    [Fact]
     public void UnsupportedAndDuplicateProjectionsAreLabeledWithoutSelectableIdentifiers()
     {
         var platform = new FakePlatform

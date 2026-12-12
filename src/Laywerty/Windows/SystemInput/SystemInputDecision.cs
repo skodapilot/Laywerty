@@ -245,16 +245,22 @@ public sealed class SystemInputDecision
     }
 
     /// <summary>
-    /// Исправляет короткое слово перед латинским названием без смены раскладки: «b vcds» в русской фразе
-    /// означает «и vcds», а название набирается дальше в текущей раскладке.
+    /// Исправляет короткое слово перед латинским названием без смены раскладки.
     /// </summary>
     internal CorrectedWord? EvaluateShortBeforeTerm(string previous, string gap, string word, LayoutDescriptor current,
-        LayoutDescriptor alternative, bool capitalizeSentenceStart)
+        LayoutDescriptor alternative, Language? phraseLanguage, bool capitalizeSentenceStart)
     {
         if (current.Language != Language.English || alternative.Language != Language.Russian ||
             ShortAlternative(previous, current, alternative) is not { } shortWord || IsExcepted(word))
             return null;
         string core = word.TrimEnd('.', ',', '!', '?', ':', ';');
+        // Известное обозначение может следовать за предлогом, но не подтверждает местоимение перед ним.
+        if (phraseLanguage != Language.Russian &&
+            (phraseLanguage is not null ||
+                shortWord is not ("на" or "по" or "из" or "за" or "от" or "до" or "во" or "со" or "ко" or "об") ||
+                !CommonLatinTerms.Contains(core) ||
+                LanguageDetector.IsReservedForDisambiguation(previous, Language.English)))
+            return null;
         if (core.Length < 2 || !core.Any(char.IsAsciiLetter) ||
             !core.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') ||
             !IsShortContextGap(core) && detector.IsDictionaryWord(core, Language.English) ||
@@ -281,7 +287,7 @@ public sealed class SystemInputDecision
     {
         "usb", "hdmi", "vga", "dvi", "wi-fi", "wifi", "bluetooth", "nfc", "gps", "lan", "sd", "microsd", "type-c",
         "ssd", "hdd", "ram", "cpu", "gpu", "pc", "tv", "led", "lcd", "cd", "dvd", "mp3", "pdf", "jpg", "png",
-        "sms", "email", "e-mail", "ip", "dns", "vpn", "url", "api", "ssh", "ftp", "http", "https", "html", "css",
+        "sms", "email", "e-mail", "ip", "dns", "vpn", "vps", "url", "api", "ssh", "ftp", "http", "https", "html", "css",
         "sql", "json", "xml", "id", "pin", "sim", "qr", "os", "ui", "ux", "ai", "it", "ok",
         "windows", "linux", "android", "ios", "macos", "iphone", "ipad", "google", "yandex", "telegram",
         "whatsapp", "youtube", "github", "excel", "word", "powerpoint", "outlook", "chrome", "firefox", "steam"
