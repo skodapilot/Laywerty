@@ -929,10 +929,19 @@ public sealed class SystemInputCoordinator
 
     private void ObservePhrase(SystemInputDecision decision, string word, LayoutDescriptor layout)
     {
-        if (decision.WordEvidence(word.TrimEnd('.', ',', '!', '?', ':', ';'), layout) is { } language)
-            phraseLanguage = language;
         if (word.Length > 0 && word[^1] is '.' or '!' or '?')
+        {
             phraseLanguage = null;
+            return;
+        }
+
+        string core = word.TrimEnd('.', ',', '!', '?', ':', ';');
+        // Латинские обозначения внутри русской фразы не меняют её язык.
+        if (phraseLanguage == Language.Russian && layout.Language == Language.English &&
+            SystemInputDecision.IsShortContextGap(core))
+            return;
+        if (decision.WordEvidence(core, layout) is { } language)
+            phraseLanguage = language;
     }
 
     private void ResetShortContext()

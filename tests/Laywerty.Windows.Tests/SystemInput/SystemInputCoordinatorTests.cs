@@ -112,6 +112,54 @@ public class SystemInputCoordinatorTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LatinAbbreviationDoesNotEraseRussianPhraseBeforeAnotherPreposition(bool correctAbbreviation)
+    {
+        var fixture = new Fixture { InstantCorrectionEnabled = false };
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Coordinator.Start();
+        TypeWords(fixture, "форуме на ");
+
+        if (correctAbbreviation)
+        {
+            TypeWords(fixture, "мзы ");
+            var abbreviation = Assert.Single(fixture.Platform.Applied);
+            Assert.Equal("vps", abbreviation.Plan.Replacement);
+            Assert.Equal(LayoutProjection.UsId, abbreviation.Target);
+        }
+
+        fixture.Platform.Next = Context(layoutHandle: UsHandle);
+        if (!correctAbbreviation)
+            TypeWords(fixture, "vps ");
+        TypeWords(fixture, "yf alabtross");
+        Assert.Equal(correctAbbreviation ? 1 : 0, fixture.Platform.Applied.Count);
+
+        fixture.Coordinator.OnEvent(Boundary());
+
+        var applied = Assert.Single(fixture.Platform.Applied.Skip(correctAbbreviation ? 1 : 0));
+        Assert.Equal("на alabtross", applied.Plan.Replacement);
+        Assert.Equal(13, applied.Plan.BackspaceCount);
+        Assert.True(applied.Plan.TrailingSpace);
+        Assert.False(applied.Plan.SwitchLayout);
+        Assert.Null(applied.Target);
+    }
+
+    [Fact]
+    public void OrdinaryEnglishWordCanStillEstablishEnglishPhraseAfterLayoutChange()
+    {
+        var fixture = new Fixture { InstantCorrectionEnabled = false };
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Coordinator.Start();
+        TypeWords(fixture, "форуме ");
+        fixture.Platform.Next = Context(layoutHandle: UsHandle);
+
+        TypeWords(fixture, "hello vps yf alabtross ");
+
+        Assert.Empty(fixture.Platform.Applied);
+    }
+
+    [Theory]
     [InlineData("b vcds ")]
     [InlineData("hello b vcds ")]
     [InlineData("привет. b vcds ")]
@@ -2140,7 +2188,7 @@ public class SystemInputCoordinatorTests
     private sealed class DictionaryFixture : IWordDictionary
     {
         public bool Contains(Language language, string word) =>
-            language == Language.Russian && word is "привет" or "мир" or "можно" or "где" or "слить" or "удалить" ||
+            language == Language.Russian && word is "привет" or "мир" or "можно" or "где" or "слить" or "удалить" or "форуме" ||
             language == Language.English && word is
                 "hello" or "wind" or "windows" or "plan" or "main" or "f" or "ns" or "vps" or "vdoe" or "seem" or "seems";
 
