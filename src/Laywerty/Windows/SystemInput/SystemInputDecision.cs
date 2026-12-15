@@ -294,6 +294,30 @@ public sealed class SystemInputDecision
         return new CorrectedWord(stem + ".", alternative.Id, true, false) { IsStructured = true };
     }
 
+    internal bool CanDeferRussianComma(string word, LayoutDescriptor current, LayoutDescriptor alternative,
+        Language? phraseLanguage)
+    {
+        if (!settings.IsShortWordCorrectionEnabled || current.Language != Language.English ||
+            alternative.Language != Language.Russian || phraseLanguage == Language.English ||
+            word.Length < 4 || !word.EndsWith('?') || IsExcepted(word) ||
+            !TryResolve("?", current, alternative, out string punctuation) || punctuation != ",")
+            return false;
+
+        string stem = word[..^1];
+        return stem.All(char.IsAsciiLetter) && !IsExcepted(stem) &&
+            (phraseLanguage == Language.Russian || WordEvidence(stem, current) is null);
+    }
+
+    internal CorrectedWord? EvaluateRussianCommaContinuation(string word, LayoutDescriptor current,
+        LayoutDescriptor alternative)
+    {
+        // Союз «но» подтверждает запятую, набранную английской раскладкой как вопросительный знак.
+        if (ShortAlternative(word, current, alternative) != "но")
+            return null;
+
+        return new CorrectedWord(", но", alternative.Id, true, false) { PrefixLength = 2, LastWord = "но" };
+    }
+
     /// <summary>Токен, который не определяет язык фразы: число или общепринятое латинское обозначение.</summary>
     internal static bool IsShortContextGap(string word) =>
         word.Length is > 0 and <= 16 && word.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or ',' or '-') &&

@@ -985,6 +985,66 @@ public class SystemInputCoordinatorTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CommaAndConjunctionAreRestoredAfterAutomaticSwitch(bool smartCase)
+    {
+        var fixture = new Fixture();
+        fixture.Settings.IsSmartCaseEnabled = smartCase;
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Coordinator.Start();
+        TypeWords(fixture, "Слить в мвщу");
+        Assert.Equal("vdoe", Assert.Single(fixture.Platform.Applied).Plan.Replacement);
+
+        fixture.Platform.Next = Context(layoutHandle: UsHandle);
+        TypeWords(fixture, "ditor? ");
+        Assert.Equal("vdoeditor?", fixture.Coordinator.Buffer.Word);
+        Assert.Single(fixture.Platform.Applied);
+        TypeWords(fixture, "yj ");
+        var comma = Assert.Single(fixture.Platform.Applied.Skip(1));
+        Assert.Equal(", но", comma.Plan.Replacement);
+        Assert.Equal(5, comma.Plan.BackspaceCount);
+        Assert.True(comma.Plan.TrailingSpace);
+        Assert.Equal(LayoutProjection.RussianId, comma.Target);
+
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        TypeWords(fixture, "и для других проектов ");
+        Assert.Equal(2, fixture.Platform.Applied.Count);
+    }
+
+    [Fact]
+    public void CommaAndConjunctionAreRestoredAfterUnknownLatinName()
+    {
+        var fixture = new Fixture();
+        fixture.Coordinator.Start();
+
+        TypeWords(fixture, "vdoeditor? yj ");
+
+        var comma = Assert.Single(fixture.Platform.Applied);
+        Assert.Equal(", но", comma.Plan.Replacement);
+        Assert.Equal(5, comma.Plan.BackspaceCount);
+        Assert.True(comma.Plan.TrailingSpace);
+        Assert.Equal(LayoutProjection.RussianId, comma.Target);
+    }
+
+    [Theory]
+    [InlineData("vdoeditor? ")]
+    [InlineData("vdoeditor? hello ")]
+    [InlineData("hello vdoeditor? yj ")]
+    [InlineData("main? yj ")]
+    [InlineData("vdoeditor?  yj ")]
+    [InlineData("vdoeditor.com? yj ")]
+    public void QuestionMarkIsPreservedWithoutEvidenceOfRussianComma(string typed)
+    {
+        var fixture = new Fixture();
+        fixture.Coordinator.Start();
+
+        TypeWords(fixture, typed);
+
+        Assert.Empty(fixture.Platform.Applied);
+    }
+
+    [Theory]
     [InlineData("Слить в ", "main/ ", false)]
     [InlineData("Слить в ", "/feature ", true)]
     [InlineData("", "/ ", true)]
@@ -1022,6 +1082,48 @@ public class SystemInputCoordinatorTests
 
         Assert.Equal("h", fixture.Coordinator.Buffer.Word);
         Assert.Null(fixture.Coordinator.PreviousLanguage);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void LayoutShortcutAfterObservedLayoutChangeKeepsTrackingNextWord(bool winSpace, bool retype)
+    {
+        var fixture = new Fixture(new ManualClock()) { InstantCorrectionEnabled = !retype };
+        fixture.Coordinator.Start();
+        TypeWords(fixture, "It ");
+        fixture.Platform.Next = Context(layoutHandle: RussianHandle);
+        fixture.Coordinator.AdvanceGestures();
+
+        if (winSpace)
+        {
+            fixture.Coordinator.OnEvent(Text('x') with { VirtualKey = 0x5B, Text = null, Win = true });
+            fixture.Coordinator.OnEvent(Boundary() with { Win = true });
+        }
+        else
+            fixture.Coordinator.OnEvent(Text('x') with { VirtualKey = 0xA4, Text = null, Alt = true, Shift = true });
+
+        if (retype)
+        {
+            const string wrong = "ыууьы";
+            TypeWords(fixture, wrong);
+            for (int i = 0; i < wrong.Length; i++)
+                fixture.Coordinator.OnEvent(Text('x') with { VirtualKey = 0x08, Text = null, Backspace = true });
+            fixture.InstantCorrectionEnabled = true;
+        }
+
+        TypeWords(fixture, "ыууь");
+        var applied = Assert.Single(fixture.Platform.Applied);
+        Assert.Equal("seem", applied.Plan.Replacement);
+        Assert.Equal(4, applied.Plan.BackspaceCount);
+        Assert.Equal(LayoutProjection.UsId, applied.Target);
+
+        fixture.Platform.Next = Context(layoutHandle: UsHandle);
+        TypeWords(fixture, "s ");
+        Assert.Single(fixture.Platform.Applied);
+        Assert.Equal("seems", fixture.Coordinator.Buffer.Word);
     }
 
     [Fact]
@@ -2039,7 +2141,8 @@ public class SystemInputCoordinatorTests
     {
         public bool Contains(Language language, string word) =>
             language == Language.Russian && word is "привет" or "мир" or "можно" or "где" or "слить" or "удалить" ||
-            language == Language.English && word is "hello" or "wind" or "windows" or "plan" or "main" or "f" or "ns" or "vps";
+            language == Language.English && word is
+                "hello" or "wind" or "windows" or "plan" or "main" or "f" or "ns" or "vps" or "vdoe" or "seem" or "seems";
 
         public bool HasPrefix(Language language, string prefix) =>
             language == Language.Russian && "привет".StartsWith(prefix, StringComparison.Ordinal);

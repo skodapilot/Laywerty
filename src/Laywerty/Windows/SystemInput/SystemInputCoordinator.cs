@@ -45,6 +45,7 @@ public sealed class SystemInputCoordinator
     private string? pendingShortWord;
     private string pendingShortGap = "";
     private bool pendingShortSentenceStart;
+    private bool pendingRussianComma;
     private bool wordContinuous;
     private bool learningWordStartKnown;
     private bool hasFeedbackContext;
@@ -136,6 +137,7 @@ public sealed class SystemInputCoordinator
         {
             pendingShortWord = null;
             pendingShortGap = "";
+            pendingRussianComma = false;
         }
         ObserveLearningConsent();
         if (!inputs.Settings.IsLearningEnabled || e.IsInjected || e.IsPointerAction)
@@ -203,18 +205,21 @@ public sealed class SystemInputCoordinator
             case SystemInputAction.Reject:
             case SystemInputAction.Reset:
             case SystemInputAction.LayoutModifier:
+                bool windowsLayoutShortcut = e.Win && (e.VirtualKey is 0x5B or 0x5C || e.Space);
+                bool controlOrAlt = e.VirtualKey is 0xA2 or 0xA3 or 0xA4 or 0xA5;
+                bool atWordStart = buffer.AfterSpace || (!buffer.Rejected && buffer.Word.Length == 0);
                 ResetShortContext();
-                // Сочетания смены раскладки не меняют текст, остальные клавиши могут переместить курсор.
-                if (e.VirtualKey is not (0xA2 or 0xA3 or 0xA4 or 0xA5) &&
-                    !(e.Win && (e.VirtualKey is 0x5B or 0x5C || e.Space)))
+                if (!controlOrAlt && !windowsLayoutShortcut)
                     phraseLanguage = null;
                 if (pendingLearning is not { } pending || pending.Removed != pending.DeleteLength ||
-                    pending.Retyped != 0 || !e.Win || (e.VirtualKey is not (0x5B or 0x5C) && !e.Space))
+                    pending.Retyped != 0 || !windowsLayoutShortcut)
                     ResetLearningFeedback();
                 learningWordStartKnown = false;
                 expectedCorrectionLayoutId = null;
                 sentenceStart.Reset();
-                if (e.Enter && !e.Control && !e.Alt && !e.Win)
+                // Смена раскладки не сдвигает курсор и может быть замечена до событий сочетания.
+                if ((controlOrAlt || windowsLayoutShortcut) && atWordStart ||
+                    e.Enter && !e.Control && !e.Alt && !e.Win)
                     buffer.Clear();
                 else
                     buffer.Reject();
@@ -612,6 +617,7 @@ public sealed class SystemInputCoordinator
                 {
                     pendingShortWord = null;
                     pendingShortGap = "";
+                    pendingRussianComma = false;
                     previousWordEvidence = null;
                 }
                 return;
@@ -622,7 +628,10 @@ public sealed class SystemInputCoordinator
         }
         bool neutral = (boundary || pendingShortWord is not null) &&
             inputs.Decision.IsNeutralToken(word, currentDescriptor, alternativeDescriptor);
-        CorrectedWord? correction = boundary && wordContinuous && buffer.Automatic && phraseLanguage == Language.Russian
+        CorrectedWord? correction = boundary && wordContinuous && pendingRussianComma
+            ? inputs.Decision.EvaluateRussianCommaContinuation(word, currentDescriptor, alternativeDescriptor)
+            : null;
+        correction ??= boundary && wordContinuous && buffer.Automatic && phraseLanguage == Language.Russian
             ? inputs.Decision.EvaluateSentencePeriod(word, buffer.Before, currentDescriptor, alternativeDescriptor)
             : null;
         correction ??= pendingShortWord is { } pending && wordContinuous && !neutral
@@ -642,6 +651,8 @@ public sealed class SystemInputCoordinator
         {
             if (boundary)
             {
+                pendingRussianComma = wordContinuous &&
+                    inputs.Decision.CanDeferRussianComma(word, currentDescriptor, alternativeDescriptor, phraseLanguage);
                 // Число или общепринятое латинское обозначение между словами не определяет язык фразы.
                 if (pendingShortWord is not null && wordContinuous && pendingShortGap.Length == 0 &&
                     SystemInputDecision.IsShortContextGap(word))
@@ -740,6 +751,7 @@ public sealed class SystemInputCoordinator
             ResetLearningFeedback();
         pendingShortWord = null;
         pendingShortGap = "";
+        pendingRussianComma = false;
         buffer.Replace(corrected.LastWord ?? corrected.Replacement, automatic: !boundary);
         if (boundary)
             ObservePhrase(inputs.Decision, buffer.Word,
@@ -927,6 +939,7 @@ public sealed class SystemInputCoordinator
     {
         pendingShortWord = null;
         pendingShortGap = "";
+        pendingRussianComma = false;
         previousWordEvidence = null;
         pendingShortSentenceStart = false;
         wordContinuous = false;
