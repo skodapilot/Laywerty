@@ -63,10 +63,7 @@ public sealed class SystemInputHook : IDisposable
     private nint mouseHook;
     private bool started;
     private bool installFailed;
-    private bool shiftDown;
-    private bool controlDown;
-    private bool altDown;
-    private bool winDown;
+    private ModifierState modifiers;
     private bool capsToggled;
 
     public SystemInputHook(NativeSystemInputPlatform platform)
@@ -207,40 +204,18 @@ public sealed class SystemInputHook : IDisposable
         var shiftTarget = shiftKey && !injected ? NativeSystemInputPlatform.ObserveForegroundFocus() :
             ((nint Window, nint FocusWindow)?)null;
 
-        switch (virtualKey)
+        if (!modifiers.Update(virtualKey, down, keyState))
         {
-            case VirtualKeyShift:
-            case VirtualKeyLeftShift:
-            case VirtualKeyRightShift:
-                shiftDown = down;
-                SetKeyState(VirtualKeyShift, down);
-                break;
-            case VirtualKeyControl:
-            case VirtualKeyLeftControl:
-            case VirtualKeyRightControl:
-                controlDown = down;
-                SetKeyState(VirtualKeyControl, down);
-                break;
-            case VirtualKeyMenu:
-            case VirtualKeyLeftAlt:
-            case VirtualKeyRightAlt:
-                altDown = down;
-                SetKeyState(VirtualKeyMenu, down);
-                break;
-            case VirtualKeyLeftWindows:
-            case VirtualKeyRightWindows:
-                winDown = down;
-                break;
-            case VirtualKeyCapital:
+            if (virtualKey == VirtualKeyCapital)
+            {
                 if (down)
                 {
                     capsToggled = !capsToggled;
                     SetCapsLockState();
                 }
-                break;
-            default:
+            }
+            else
                 SetKeyState(virtualKey, down);
-                break;
         }
 
         if (!down)
@@ -251,10 +226,10 @@ public sealed class SystemInputHook : IDisposable
                     VirtualKey: virtualKey,
                     IsDown: false,
                     IsInjected: injected,
-                    Control: controlDown,
-                    Alt: altDown,
-                    Win: winDown,
-                    Shift: shiftDown,
+                    Control: modifiers.Control,
+                    Alt: modifiers.Alt,
+                    Win: modifiers.Win,
+                    Shift: modifiers.Shift,
                     CapsLock: capsToggled,
                     Backspace: false,
                     Space: false,
@@ -275,10 +250,10 @@ public sealed class SystemInputHook : IDisposable
             VirtualKey: virtualKey,
             IsDown: true,
             IsInjected: injected,
-            Control: controlDown,
-            Alt: altDown,
-            Win: winDown,
-            Shift: shiftDown,
+            Control: modifiers.Control,
+            Alt: modifiers.Alt,
+            Win: modifiers.Win,
+            Shift: modifiers.Shift,
             CapsLock: capsToggled,
             Backspace: virtualKey == VirtualKeyBack,
             Space: virtualKey == VirtualKeySpace,
@@ -327,16 +302,52 @@ public sealed class SystemInputHook : IDisposable
     /// </summary>
     private void SeedKeyState()
     {
-        shiftDown = IsDown(VirtualKeyShift);
-        controlDown = IsDown(VirtualKeyControl);
-        altDown = IsDown(VirtualKeyMenu);
-        winDown = IsDown(VirtualKeyLeftWindows) || IsDown(VirtualKeyRightWindows);
+        modifiers = default;
+        for (int key = VirtualKeyLeftShift; key <= VirtualKeyRightAlt; key++)
+            modifiers.Update(key, IsDown(key), keyState);
+        modifiers.Update(VirtualKeyLeftWindows, IsDown(VirtualKeyLeftWindows), keyState);
+        modifiers.Update(VirtualKeyRightWindows, IsDown(VirtualKeyRightWindows), keyState);
         capsToggled = (GetKeyState(VirtualKeyCapital) & 0x01) != 0;
-
-        SetKeyState(VirtualKeyShift, shiftDown);
-        SetKeyState(VirtualKeyControl, controlDown);
-        SetKeyState(VirtualKeyMenu, altDown);
         SetCapsLockState();
+    }
+
+    // Состояния сторон независимы: отпускание одной клавиши не снимает ещё удерживаемый модификатор.
+    internal struct ModifierState
+    {
+        private int downKeys;
+        internal readonly bool Shift => (downKeys & 0x007) != 0;
+        internal readonly bool Control => (downKeys & 0x038) != 0;
+        internal readonly bool Alt => (downKeys & 0x1C0) != 0;
+        internal readonly bool Win => (downKeys & 0x600) != 0;
+
+        internal bool Update(int key, bool pressed, Span<byte> keyboardState)
+        {
+            int bit = key switch
+            {
+                VirtualKeyShift => 0,
+                VirtualKeyLeftShift => 1,
+                VirtualKeyRightShift => 2,
+                VirtualKeyControl => 3,
+                VirtualKeyLeftControl => 4,
+                VirtualKeyRightControl => 5,
+                VirtualKeyMenu => 6,
+                VirtualKeyLeftAlt => 7,
+                VirtualKeyRightAlt => 8,
+                VirtualKeyLeftWindows => 9,
+                VirtualKeyRightWindows => 10,
+                _ => -1
+            };
+            if (bit < 0)
+                return false;
+
+            int mask = 1 << bit;
+            downKeys = pressed ? downKeys | mask : downKeys & ~mask;
+            keyboardState[key] = pressed ? (byte)0x80 : (byte)0;
+            keyboardState[VirtualKeyShift] = Shift ? (byte)0x80 : (byte)0;
+            keyboardState[VirtualKeyControl] = Control ? (byte)0x80 : (byte)0;
+            keyboardState[VirtualKeyMenu] = Alt ? (byte)0x80 : (byte)0;
+            return true;
+        }
     }
 
     internal static bool HasHeldModifiers() => IsDown(VirtualKeyShift) || IsDown(VirtualKeyControl) ||

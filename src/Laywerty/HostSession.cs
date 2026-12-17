@@ -1,5 +1,4 @@
 using System.Security.Principal;
-using System.Threading.Channels;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -152,20 +151,9 @@ internal sealed class HostSession
             // контекста, обнаружение, SendInput) выполняется на отдельном рабочем потоке, который читает из
             // ограниченного канала. Отключение синхронных продолжений гарантирует, что рабочий поток никогда
             // не будет выполняться в том же потоке хука при пробуждении по записи.
-            var channel = Channel.CreateBounded<SystemInputEvent>(new BoundedChannelOptions(64)
-            {
-                SingleReader = true,
-                FullMode = BoundedChannelFullMode.DropOldest,
-                AllowSynchronousContinuations = false
-            });
-            long lastInputTimestamp = 0;
-            coordinator.HasNewerInput = timestamp => Volatile.Read(ref lastInputTimestamp) > timestamp;
-            Action<SystemInputEvent> sink = e =>
-            {
-                if (!e.IsInjected)
-                    Volatile.Write(ref lastInputTimestamp, e.HookTimestamp ?? TimeProvider.System.GetTimestamp());
-                channel.Writer.TryWrite(e);
-            };
+            var queue = new SystemInputQueue();
+            coordinator.HasNewerInput = queue.HasNewerInput;
+            Action<SystemInputEvent> sink = queue.Enqueue;
             systemInputSink = sink;
             hook.EventRaised += sink;
 
@@ -178,7 +166,7 @@ internal sealed class HostSession
                 return;
             }
 
-            StartSystemInputWorker(token => DrainSystemInputAsync(channel, coordinator, token));
+            StartSystemInputWorker(token => DrainSystemInputAsync(queue, coordinator, token));
         }
         catch (Exception ex)
         {
@@ -231,37 +219,49 @@ internal sealed class HostSession
     /// времени, рабочий поток управляет истечением срока действия жеста координатора, чтобы одиночный Shift
     /// сработал без последующего события.
     /// </summary>
-    private static async Task DrainSystemInputAsync(Channel<SystemInputEvent> channel,
+    internal static async Task DrainSystemInputAsync(SystemInputQueue queue,
         SystemInputCoordinator coordinator, CancellationToken token)
     {
         try
         {
             while (!token.IsCancellationRequested)
             {
-                if (channel.Reader.TryRead(out var e))
+                if (queue.TryRead(out var e, out bool gap))
                 {
+                    if (gap)
+                        coordinator.OnInputGap();
                     coordinator.OnEvent(e);
                     continue;
                 }
 
-                using var linked = CancellationTokenSource.CreateLinkedTokenSource(token);
-                linked.CancelAfter(TimeSpan.FromMilliseconds(50));
-                try
+                if (coordinator.TimeUntilMaintenance() is not { } delay)
                 {
-                    await channel.Reader.WaitToReadAsync(linked.Token).ConfigureAwait(false);
+                    if (!await queue.WaitToReadAsync(token).ConfigureAwait(false))
+                        return;
+                    continue;
                 }
-                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+
+                if (delay > TimeSpan.Zero)
                 {
-                    // Событие, пришедшее одновременно с тайм-аутом, обрабатывается раньше одиночного Shift.
-                    long idleAt = TimeProvider.System.GetTimestamp();
-                    if (!channel.Reader.TryPeek(out _))
-                        coordinator.AdvanceGestures(idleAt);
+                    using var linked = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    linked.CancelAfter(delay < TimeSpan.FromMilliseconds(1) ? TimeSpan.FromMilliseconds(1) : delay);
+                    try
+                    {
+                        if (!await queue.WaitToReadAsync(linked.Token).ConfigureAwait(false))
+                            return;
+                        continue;
+                    }
+                    catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
                 }
+
+                // Если ввод пришёл вместе с тайм-аутом, сначала обрабатываем ввод.
+                if (!token.IsCancellationRequested && !queue.HasPendingInput)
+                    coordinator.AdvanceGestures();
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            // Нормальное завершение работы: рабочий поток отменяется, когда путь ввода системы прекращается.
+            // Нормальное завершение фоновой обработки.
         }
     }
 

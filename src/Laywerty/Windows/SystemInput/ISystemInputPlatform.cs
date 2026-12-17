@@ -27,7 +27,7 @@ public interface ISystemInputPlatform
     /// </summary>
     bool TryApplyInput(SystemInputPlan plan, string? targetLayoutId);
 
-    internal bool TryApplyManualInput(ForegroundContext context, SystemInputPlan plan, string? targetLayoutId,
+    internal bool TryApplyGuardedInput(ForegroundContext context, SystemInputPlan plan, string? targetLayoutId,
         Func<bool> canApply) => canApply() && TryApplyInput(plan, targetLayoutId);
 
     // Переключение только по раскладке: разрешите ID раскладки в установленный HKL и запросите его на потоке

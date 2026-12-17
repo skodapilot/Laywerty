@@ -17,7 +17,7 @@
                 </views:SettingRow>
                 <TextBlock Name="DictionaryEntriesCount" Classes="secondary" />
             </StackPanel>
-            <Border Grid.Row="1" Classes="group" MinHeight="176">
+            <Border Grid.Row="1" Classes="group" MinHeight="148">
                 <Grid>
                     <TextBlock Name="DictionaryEntriesEmpty" Classes="secondary" Tag="EmptyList" Text="No entries yet." TextWrapping="Wrap" />
                     <ListBox Name="DictionaryEntriesList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionMode="Single" />

@@ -1,6 +1,4 @@
 using System.Collections.Immutable;
-using System.Reflection;
-using System.Threading.Channels;
 using Laywerty.Core;
 using Laywerty.Core.Detection;
 using Laywerty.Core.Dictionaries;
@@ -13,6 +11,69 @@ namespace Laywerty.Windows.Tests.SystemInput;
 
 public class SystemInputCoordinatorTests
 {
+    [Fact]
+    public void AutomaticReplacementIsSkippedWhenNewerInputArrivesBeforeApplying()
+    {
+        var fixture = new Fixture();
+        fixture.Settings.IsInstantCorrectionEnabled = false;
+        fixture.Coordinator.Start();
+        TypeWords(fixture, "ghbdtn");
+        int checks = 0;
+        fixture.Coordinator.HasNewerInput = timestamp =>
+        {
+            Assert.Equal(42, timestamp);
+            return ++checks >= 2;
+        };
+
+        fixture.Coordinator.OnEvent(Boundary() with { HookTimestamp = 42 });
+
+        Assert.Empty(fixture.Platform.Applied);
+        Assert.Equal(2, checks);
+        Assert.Equal(0, fixture.Settings.Statistics.AutoSwitchCount);
+    }
+
+    [Fact]
+    public void QueueOverflowDiscardsTheWordUntilTheNextObservedSpace()
+    {
+        var fixture = new Fixture();
+        fixture.Settings.IsInstantCorrectionEnabled = false;
+        fixture.Coordinator.Start();
+        fixture.Type('x');
+        var queue = new SystemInputQueue(capacity: 7);
+        queue.Enqueue(Text('x')); // Вытеснится при заполнении очереди следующим словом с пробелом.
+        foreach (char character in "ghbdtn")
+            queue.Enqueue(Text(character));
+        queue.Enqueue(Boundary());
+
+        bool sawGap = false;
+        while (queue.TryRead(out var e, out bool gap))
+        {
+            if (gap)
+            {
+                sawGap = true;
+                fixture.Coordinator.OnInputGap();
+            }
+            // Часы тестового координатора не связаны с системными часами очереди.
+            fixture.Coordinator.OnEvent(e with { HookTimestamp = null });
+        }
+
+        Assert.True(sawGap);
+        Assert.Empty(fixture.Platform.Applied);
+        TypeWords(fixture, "ghbdtn ");
+        Assert.Single(fixture.Platform.Applied);
+    }
+
+    [Fact]
+    public void IdleMaintenanceDoesNotInspectForegroundWithoutAPendingGesture()
+    {
+        var fixture = new Fixture();
+        fixture.Coordinator.Start();
+        fixture.Platform.OnContextRead = () => throw new InvalidOperationException("Unexpected foreground read.");
+
+        Assert.Null(fixture.Coordinator.TimeUntilMaintenance());
+        fixture.Coordinator.AdvanceGestures();
+    }
+
     [Theory]
     [InlineData("f", "vj;yj", "а можно")]
     [InlineData("ns", "ult", "ты где")]
@@ -1621,25 +1682,17 @@ public class SystemInputCoordinatorTests
     public async Task HostWorkerExpiresSingleShiftWithoutFurtherInput()
     {
         var fixture = new Fixture();
-        var channel = Channel.CreateBounded<SystemInputEvent>(
-            new BoundedChannelOptions(64)
-            {
-                SingleReader = true,
-                FullMode = BoundedChannelFullMode.DropOldest,
-                AllowSynchronousContinuations = false
-            });
+        var queue = new SystemInputQueue();
         using var cancellation = new CancellationTokenSource();
         var switched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         fixture.Coordinator.StatisticsChanged += (_, _) => switched.TrySetResult();
         fixture.Coordinator.Start();
 
-        var drain = typeof(HostSession).GetMethod("DrainSystemInputAsync",
-            BindingFlags.NonPublic | BindingFlags.Static)!;
-        var worker = (Task)drain.Invoke(null, [channel, fixture.Coordinator, cancellation.Token])!;
+        var worker = HostSession.DrainSystemInputAsync(queue, fixture.Coordinator, cancellation.Token);
         try
         {
-            await channel.Writer.WriteAsync(ShiftDown());
-            await channel.Writer.WriteAsync(ShiftUp());
+            queue.Enqueue(ShiftDown());
+            queue.Enqueue(ShiftUp());
 
             await switched.Task.WaitAsync(TimeSpan.FromSeconds(3));
             Assert.Equal(LayoutProjection.RussianId, Assert.Single(fixture.Platform.LayoutSwitchRequests));

@@ -184,7 +184,7 @@ public sealed class NativeSystemInputPlatform : ISystemInputPlatform
     public bool TryApplyInput(SystemInputPlan plan, string? targetLayoutId) =>
         TryApplyInput(plan, targetLayoutId, null, null);
 
-    bool ISystemInputPlatform.TryApplyManualInput(ForegroundContext context, SystemInputPlan plan, string? targetLayoutId,
+    bool ISystemInputPlatform.TryApplyGuardedInput(ForegroundContext context, SystemInputPlan plan, string? targetLayoutId,
         Func<bool> canApply) => TryApplyInput(plan, targetLayoutId, context, canApply);
 
     private bool TryApplyInput(SystemInputPlan plan, string? targetLayoutId, ForegroundContext? expectedContext,

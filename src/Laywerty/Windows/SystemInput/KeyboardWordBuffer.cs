@@ -23,6 +23,8 @@ public sealed class KeyboardWordBuffer
     /// <summary>Накопленное слово или пустая строка, если ничего не набрано.</summary>
     public string Word => word.ToString();
 
+    internal bool IsEmpty => word.Length == 0;
+
     /// <summary>Копия для отмены до последней автоматической замены.</summary>
     public string Before => before;
 

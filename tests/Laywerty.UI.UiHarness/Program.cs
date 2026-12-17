@@ -915,9 +915,11 @@ internal sealed class HarnessApp : App
         var inactiveColor = Assert.IsAssignableFrom<ISolidColorBrush>(indicator.Background).Color;
         await CaptureAsync(settings, directory, $"{prefix}-overview-inactive");
 
+        int snapshotReads = fixture.SnapshotReads;
         fixture.IsBackgroundInputActive = true;
-        await model.RefreshAsync();
+        model.NotifyHostCapabilities();
         VerifyStatus("RuntimeActive");
+        Assert.Equal(snapshotReads, fixture.SnapshotReads);
         var activeColor = Assert.IsAssignableFrom<ISolidColorBrush>(indicator.Background).Color;
         Assert.NotEqual(inactiveColor, activeColor);
         await CaptureAsync(settings, directory, $"{prefix}-overview-active");
@@ -941,9 +943,11 @@ internal sealed class HarnessApp : App
         VerifyStatus("RuntimeInactive");
         Assert.Equal(inactiveColor, Assert.IsAssignableFrom<ISolidColorBrush>(indicator.Background).Color);
 
+        snapshotReads = fixture.SnapshotReads;
         fixture.UpdateStatus = UpdateStatus.RestartRequired;
-        await model.RefreshAsync();
+        model.NotifyUpdateStatus();
         VerifyStatus("UpdateRuntimeRestartRequired");
+        Assert.Equal(snapshotReads, fixture.SnapshotReads);
         Assert.NotEqual(activeColor, Assert.IsAssignableFrom<ISolidColorBrush>(indicator.Background).Color);
         await CaptureAsync(settings, directory, $"{prefix}-overview-restart");
         fixture.IsBackgroundInputActive = true;
@@ -2666,6 +2670,16 @@ internal sealed class HarnessApp : App
                     settings.Height = height;
                     await SettleAsync();
                     Assert.Equal(lastIndex, list.SelectedIndex);
+                    if (listName == "DictionaryEntriesList" && width == 640 && height == 480)
+                    {
+                        var action = Find<Button>(settings, remove);
+                        var viewport = Find<ScrollViewer>(settings, "ListPageScroll");
+                        viewport.Offset = default;
+                        await SettleAsync();
+                        var bottom = action.TranslatePoint(new Point(0, action.Bounds.Height), viewport);
+                        Assert.NotNull(bottom);
+                        Assert.InRange(bottom.Value.Y, 0, viewport.Bounds.Height);
+                    }
                     await VerifyLastListEntryAsync(settings, list, lastIndex, remove, fixture);
                 }
                 await CaptureAsync(settings, directory, $"{culture}-{theme}-long-{listName}");

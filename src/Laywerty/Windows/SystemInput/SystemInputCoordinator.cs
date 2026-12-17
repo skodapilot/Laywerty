@@ -31,6 +31,8 @@ public sealed class SystemInputCoordinator
     private bool checkInputStart = true;
 
     private bool active;
+    private bool waitingForInputBoundary;
+    private static readonly TimeSpan LearningRetention = TimeSpan.FromSeconds(15);
     private ForegroundContext? tracked;
     private LayoutDescriptor? currentLayout;
     private LayoutDescriptor? alternativeLayout;
@@ -124,6 +126,12 @@ public sealed class SystemInputCoordinator
         Reset();
     }
 
+    internal void OnInputGap()
+    {
+        Reset();
+        waitingForInputBoundary = true;
+    }
+
     /// <summary>
     /// Обрабатывает событие клавиатуры. Текст из целевого окна считывается только для двойного Shift.
     /// </summary>
@@ -131,6 +139,14 @@ public sealed class SystemInputCoordinator
     {
         if (!active || (e.IsInjected && e.IsOwnCorrection))
             return;
+
+        if (waitingForInputBoundary)
+        {
+            // После пропуска события остаток слова нельзя отличить от нового слова.
+            if (classifier.Classify(e) != SystemInputAction.Boundary)
+                return;
+            waitingForInputBoundary = false;
+        }
 
         var inputs = snapshot;
         if (!inputs.Settings.IsShortWordCorrectionEnabled || !inputs.Settings.IsAutoSwitchEnabled)
@@ -207,7 +223,7 @@ public sealed class SystemInputCoordinator
             case SystemInputAction.LayoutModifier:
                 bool windowsLayoutShortcut = e.Win && (e.VirtualKey is 0x5B or 0x5C || e.Space);
                 bool controlOrAlt = e.VirtualKey is 0xA2 or 0xA3 or 0xA4 or 0xA5;
-                bool atWordStart = buffer.AfterSpace || (!buffer.Rejected && buffer.Word.Length == 0);
+                bool atWordStart = buffer.AfterSpace || (!buffer.Rejected && buffer.IsEmpty);
                 ResetShortContext();
                 if (!controlOrAlt && !windowsLayoutShortcut)
                     phraseLanguage = null;
@@ -232,7 +248,7 @@ public sealed class SystemInputCoordinator
                 if (!AcquireContext(inputs.Settings))
                     return;
                 bool removedCorrection = ObserveCorrectionDeletion();
-                if (buffer.AfterSpace || buffer.Word.Length == 0)
+                if (buffer.AfterSpace || buffer.IsEmpty)
                     sentenceStart.Reset();
                 buffer.Backspace();
                 if (removedCorrection)
@@ -251,7 +267,7 @@ public sealed class SystemInputCoordinator
                     bool capitalize = sentenceStart.ConsumeForWord();
                     bool retyped = ConfirmCorrectionRetype(inputs.Settings);
                     if (!retyped && inputs.Settings.IsAutoSwitchEnabled)
-                        TryDecide(inputs, boundary: true, capitalizeSentenceStart: capitalize);
+                        TryDecide(inputs, e.HookTimestamp, boundary: true, capitalizeSentenceStart: capitalize);
                     if (buffer.AfterSpace && !buffer.Rejected)
                     {
                         sentenceStart.ObserveBoundary(buffer.Word);
@@ -284,7 +300,7 @@ public sealed class SystemInputCoordinator
                 // Исправление разделителей в числе не зависит от текста слева от курсора.
                 if (buffer.Rejected && char.IsAsciiDigit(ch) && inputs.Settings.IsNumericCorrectionEnabled)
                     buffer.RestartUnknown();
-                if (buffer.AfterSpace || (!buffer.Rejected && buffer.Word.Length == 0))
+                if (buffer.AfterSpace || (!buffer.Rejected && buffer.IsEmpty))
                     wordContinuous = true;
                 buffer.Append(ch);
                 if (buffer.Rejected)
@@ -294,7 +310,7 @@ public sealed class SystemInputCoordinator
                 }
                 bufferRevision = revision;
                 if (!retyping && inputs.Settings.IsInstantCorrectionEnabled && inputs.Settings.IsAutoSwitchEnabled)
-                    TryDecide(inputs, boundary: false, capitalizeSentenceStart: sentenceStart.ShouldCapitalizeNextWord);
+                    TryDecide(inputs, e.HookTimestamp, boundary: false, capitalizeSentenceStart: sentenceStart.ShouldCapitalizeNextWord);
                 return;
         }
     }
@@ -306,6 +322,17 @@ public sealed class SystemInputCoordinator
     /// </summary>
     public void AdvanceGestures() => AdvanceGestures(clock.GetTimestamp());
 
+    internal TimeSpan? TimeUntilMaintenance()
+    {
+        TimeSpan? deadline = gestures.PendingTapDeadline;
+        if (pendingLearning is { } pending && (deadline is null || pending.At + LearningRetention < deadline))
+            deadline = pending.At + LearningRetention;
+        if (deadline is not { } target)
+            return null;
+        var remaining = target - Elapsed;
+        return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
+    }
+
     internal void AdvanceGestures(long timestamp)
     {
         if (!active)
@@ -313,9 +340,9 @@ public sealed class SystemInputCoordinator
         var inputs = snapshot;
         ObserveLearningConsent();
         var now = clock.GetElapsedTime(clockOrigin, timestamp);
-        if (pendingLearning is { } pending && now - pending.At > TimeSpan.FromSeconds(15))
+        if (pendingLearning is { } pending && now - pending.At >= LearningRetention)
             ResetLearningFeedback();
-        if (RefreshGestureTarget(inputs.Settings) && gestures.PendingTapDeadline <= now)
+        if (gestures.PendingTapDeadline <= now && RefreshGestureTarget(inputs.Settings))
             DispatchGestures(gestures.AdvanceTime(now,
                 BuildGestureOptions(inputs.Settings), BuildGestureContext(inputs.Settings)), inputs);
     }
@@ -432,7 +459,7 @@ public sealed class SystemInputCoordinator
                         return;
                     if (HandleSelectionConversion(currentTarget, inputs.Settings, CanApply))
                         return;
-                    if (buffer.Word.Length == 0 || buffer.Rejected || buffer.StartUnknown)
+                    if (buffer.IsEmpty || buffer.Rejected || buffer.StartUnknown)
                         return;
                     var correction = inputs.Decision.EvaluateManual(
                         buffer.Word, currentLayout!, alternativeLayout!, previousLanguage);
@@ -444,7 +471,7 @@ public sealed class SystemInputCoordinator
                         !IsSameIdentity(manualTarget, verifiedManual) || IsDeclined(verifiedManual, inputs.Settings))
                         return;
                     var plan = SystemInputPlan.For(buffer.Word, prefixLength: 0, buffer.AfterSpace, manual);
-                    if (platform.TryApplyManualInput(verifiedManual, plan,
+                    if (platform.TryApplyGuardedInput(verifiedManual, plan,
                         manual.SwitchLayout ? manual.TargetLayoutId : null, CanApply))
                     {
                         if (learnManual && currentLayout!.Language is { } source &&
@@ -570,7 +597,7 @@ public sealed class SystemInputCoordinator
     /// Принимает решение на границе слова или в режиме мгновенной коррекции и при результате коррекции,
     /// отличном от null, повторно проверяет контекст и ревизию непосредственно перед подстановкой.
     /// </summary>
-    private void TryDecide(SystemInputSnapshot inputs, bool boundary, bool capitalizeSentenceStart = false)
+    private void TryDecide(SystemInputSnapshot inputs, long? hookTimestamp, bool boundary, bool capitalizeSentenceStart = false)
     {
         var context = platform.GetForegroundContext();
         if (context is not { } current || tracked is not { } prior ||
@@ -623,7 +650,7 @@ public sealed class SystemInputCoordinator
                 return;
             }
             ApplyCorrection(inputs, current, currentDescriptor, alternativeDescriptor, numeric.Value, boundary,
-                capitalizeSentenceStart);
+                capitalizeSentenceStart, word, hookTimestamp);
             return;
         }
         bool neutral = (boundary || pendingShortWord is not null) &&
@@ -641,8 +668,8 @@ public sealed class SystemInputCoordinator
         correction ??= boundary
             ? inputs.Decision.EvaluateBoundary(word, currentDescriptor, alternativeDescriptor, previousLanguage,
                 capitalizeSentenceStart, previousWordEvidence)
-            : inputs.Decision.EvaluateInstant(buffer.Word, currentDescriptor, alternativeDescriptor, previousLanguage,
-                buffer.Word.Length, capitalizeSentenceStart);
+            : inputs.Decision.EvaluateInstant(word, currentDescriptor, alternativeDescriptor, previousLanguage,
+                word.Length, capitalizeSentenceStart);
         if (correction is null && boundary && pendingShortWord is { } beforeTerm && wordContinuous)
             correction = inputs.Decision.EvaluateShortBeforeTerm(beforeTerm, pendingShortGap, word,
                 currentDescriptor, alternativeDescriptor, phraseLanguage, pendingShortSentenceStart);
@@ -688,20 +715,21 @@ public sealed class SystemInputCoordinator
         }
 
         ApplyCorrection(inputs, current, currentDescriptor, alternativeDescriptor, corrected, boundary,
-            capitalizeSentenceStart);
+            capitalizeSentenceStart, word, hookTimestamp);
     }
 
     /// <summary>Повторно проверяет контекст, подставляет исправление и обновляет состояние после него.</summary>
     private void ApplyCorrection(SystemInputSnapshot inputs, ForegroundContext current,
         LayoutDescriptor currentDescriptor, LayoutDescriptor alternativeDescriptor, CorrectedWord corrected,
-        bool boundary, bool capitalizeSentenceStart)
+        bool boundary, bool capitalizeSentenceStart, string word, long? hookTimestamp)
     {
-        if (corrected.IsStructured && !wordContinuous)
+        bool IsStale() => hookTimestamp is { } timestamp && HasNewerInput?.Invoke(timestamp) == true;
+        if (IsStale() || corrected.IsStructured && !wordContinuous)
             return;
 
         if (!boundary && checkInputStart && !capitalizeSentenceStart && corrected.SwitchLayout &&
             !corrected.IsStructured && corrected.PrefixLength == 0 &&
-            inputs.Settings.IsSmartCaseEnabled && platform.IsAtInputStart(current, buffer.Word.Length))
+            inputs.Settings.IsSmartCaseEnabled && platform.IsAtInputStart(current, word.Length))
             corrected = corrected with
             {
                 Replacement = inputs.Decision.CapitalizeSentence(corrected.Replacement, capitalizeSentenceStart: true)
@@ -709,7 +737,7 @@ public sealed class SystemInputCoordinator
 
         bool learnCorrection = !corrected.IsStructured && corrected.PrefixLength == 0 &&
             inputs.Settings.IsLearningEnabled && LearningSink is not null &&
-            !string.Equals(buffer.Word, corrected.Replacement, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(word, corrected.Replacement, StringComparison.OrdinalIgnoreCase) &&
             platform.CanLearn(current);
         if (platform.GetForegroundContext() is not { } verified ||
             !IsSameIdentity(current, verified) || IsDeclined(verified, inputs.Settings))
@@ -723,9 +751,13 @@ public sealed class SystemInputCoordinator
             return;
         }
 
-        var plan = SystemInputPlan.For(buffer.Word, corrected.PrefixLength, buffer.AfterSpace, corrected);
-        if (!platform.TryApplyInput(plan, plan.SwitchLayout ? corrected.TargetLayoutId : null))
+        var plan = SystemInputPlan.For(word, corrected.PrefixLength, buffer.AfterSpace, corrected);
+        bool skippedStaleInput = false;
+        if (!platform.TryApplyGuardedInput(verified, plan, plan.SwitchLayout ? corrected.TargetLayoutId : null,
+                () => !(skippedStaleInput = IsStale())))
         {
+            if (skippedStaleInput)
+                return;
             ResetShortContext();
             phraseLanguage = null;
             ResetLearningFeedback();
@@ -737,7 +769,7 @@ public sealed class SystemInputCoordinator
 
         if (learnCorrection)
         {
-            var original = new LayoutCandidate(buffer.Word, currentDescriptor.Language!.Value);
+            var original = new LayoutCandidate(word, currentDescriptor.Language!.Value);
             var replacement = new LayoutCandidate(corrected.Replacement,
                 corrected.SwitchLayout ? alternativeDescriptor.Language!.Value : currentDescriptor.Language!.Value);
             pendingLearning = new(original, replacement, current, currentDescriptor.Id!,
@@ -911,6 +943,7 @@ public sealed class SystemInputCoordinator
 
     private void Reset()
     {
+        waitingForInputBoundary = false;
         ResetShortContext();
         ResetLearningFeedback();
         learningWordStartKnown = false;

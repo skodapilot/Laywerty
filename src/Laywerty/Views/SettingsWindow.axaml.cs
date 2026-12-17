@@ -387,12 +387,24 @@ public partial class SettingsWindow : Window
     {
         if (closed)
             return;
-        if (args.PropertyName == nameof(SettingsViewModel.Message) && model.HasCommandMessage)
-            ShowNotification(model.Message, model.MessageIsFailure);
-        if (args.PropertyName is nameof(SettingsViewModel.Settings) or
-            nameof(SettingsViewModel.AvailableLayouts) or nameof(SettingsViewModel.ImportWarnings))
-            ReadSnapshot();
-        ReadState();
+        switch (args.PropertyName)
+        {
+            case nameof(SettingsViewModel.Message):
+                if (model.HasCommandMessage)
+                    ShowNotification(model.Message, model.MessageIsFailure);
+                break;
+            case nameof(SettingsViewModel.Settings):
+            case nameof(SettingsViewModel.ImportWarnings):
+                // К моменту уведомления о снимке раскладки и возможности уже прочитаны.
+                ReadSnapshot();
+                ReadState();
+                break;
+            case nameof(SettingsViewModel.IsBusy):
+            case nameof(SettingsViewModel.RuntimeStatus):
+                // RuntimeStatus завершает уведомления о состоянии ввода и обновлений.
+                ReadState();
+                break;
+        }
     }
 
     private void ReadSnapshot()
