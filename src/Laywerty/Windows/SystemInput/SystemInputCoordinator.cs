@@ -237,6 +237,9 @@ public sealed class SystemInputCoordinator
                 if ((controlOrAlt || windowsLayoutShortcut) && atWordStart ||
                     e.Enter && !e.Control && !e.Alt && !e.Win)
                     buffer.Clear();
+                else if (!e.Alt && !e.Win && e.VirtualKey is >= 0x21 and <= 0x28)
+                    // Двойной Shift может заменить новый ввод, хотя начало слова под курсором неизвестно.
+                    buffer.RestartUnknown();
                 else
                     buffer.Reject();
                 checkInputStart = true;
@@ -459,13 +462,14 @@ public sealed class SystemInputCoordinator
                         return;
                     if (HandleSelectionConversion(currentTarget, inputs.Settings, CanApply))
                         return;
-                    if (buffer.IsEmpty || buffer.Rejected || buffer.StartUnknown)
+                    if (buffer.IsEmpty || buffer.Rejected)
                         return;
                     var correction = inputs.Decision.EvaluateManual(
                         buffer.Word, currentLayout!, alternativeLayout!, previousLanguage);
                     if (correction is not { } manual)
                         return;
-                    bool learnManual = !manual.IsStructured && inputs.Settings.IsLearningEnabled && LearningSink is not null &&
+                    bool learnManual = !buffer.StartUnknown && !manual.IsStructured &&
+                        inputs.Settings.IsLearningEnabled && LearningSink is not null &&
                         tracked is { } manualContext && platform.CanLearn(manualContext);
                     if (tracked is not { } manualTarget || platform.GetForegroundContext() is not { } verifiedManual ||
                         !IsSameIdentity(manualTarget, verifiedManual) || IsDeclined(verifiedManual, inputs.Settings))

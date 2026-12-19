@@ -309,7 +309,6 @@ public class SystemInputCoordinatorTests
                 fixture.Coordinator.OnEvent(Text('x') with { VirtualKey = key, Text = null, Backspace = true });
         else
             fixture.Coordinator.OnEvent(Text('x') with { VirtualKey = key, Text = null });
-        Assert.True(fixture.Coordinator.Buffer.Rejected);
         foreach (char c in "192ю168ю1")
             fixture.Type(c);
         Assert.Equal(new[] { ".1", ".1" }, fixture.Platform.Applied.Select(input => input.Plan.Replacement));
@@ -329,7 +328,6 @@ public class SystemInputCoordinatorTests
         fixture.Coordinator.Start();
         TypeWords(fixture, "hello ");
         fixture.Coordinator.OnEvent(Text('x') with { VirtualKey = 0x25, Text = null });
-        Assert.True(fixture.Coordinator.Buffer.Rejected);
         foreach (char c in "1ghbdtn")
             fixture.Type(c);
         fixture.Coordinator.OnEvent(Boundary());
@@ -1430,6 +1428,36 @@ public class SystemInputCoordinatorTests
         Assert.Equal(1, fixture.Settings.Statistics.OptionSwitchCount);
         Assert.Equal("привет", fixture.Coordinator.Buffer.Word);
         Assert.Empty(fixture.Platform.LayoutSwitchRequests);
+    }
+
+    [Theory]
+    [InlineData(0x24, false, false)]
+    [InlineData(0x25, true, false)]
+    [InlineData(0x23, false, true)]
+    public void DoubleShiftConvertsOnlyTheTextTypedAfterNavigation(int key, bool control, bool trailingSpace)
+    {
+        var fixture = new Fixture(new ManualClock()) { AutoSwitchEnabled = false };
+        fixture.Coordinator.Start();
+        TypeWords(fixture, "hello");
+        fixture.Coordinator.OnEvent(Text('x') with { VirtualKey = key, Text = null, Control = control });
+
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+        Assert.Empty(fixture.Platform.Applied);
+
+        TypeWords(fixture, trailingSpace ? "ghbdtn " : "ghbdtn");
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+        fixture.Coordinator.OnEvent(ShiftDown());
+        fixture.Coordinator.OnEvent(ShiftUp());
+
+        var applied = Assert.Single(fixture.Platform.Applied);
+        Assert.Equal("привет", applied.Plan.Replacement);
+        Assert.Equal(trailingSpace ? 7 : 6, applied.Plan.BackspaceCount);
+        Assert.Equal(trailingSpace, applied.Plan.TrailingSpace);
+        Assert.Equal(LayoutProjection.RussianId, applied.Target);
     }
 
     [Theory]
